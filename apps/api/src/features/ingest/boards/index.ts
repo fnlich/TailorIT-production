@@ -6,11 +6,16 @@ import { ASHBY } from './ashby';
 import { AVATURE } from './avature'; // v38 ATS-C
 import { BAMBOOHR } from './bamboohr';
 import { BREEZY } from './breezy';
+import { BULLHORN } from './bullhorn'; // v39 BULL
 import { CAREER_SITE } from './career-site';
+import { CAREERPLUG } from './careerplug'; // v39 ATS
+import { CLEARCOMPANY } from './clearcompany'; // v39 ATS
 import { DAYFORCE } from './dayforce'; // v38 ATS-B
+import { DOVER } from './dover'; // v39 ATS
 import { GEM } from './gem'; // v38 ATS-A
 import { GREENHOUSE } from './greenhouse';
 import { ICIMS } from './icims';
+import { JAZZHR } from './jazzhr'; // v39 ATS
 import { JOBDIVA } from './jobdiva'; // v38 ATS-D
 import { JOBVITE } from './jobvite'; // v38 ATS-C
 import { JOIN } from './join'; // v38 ATS-B
@@ -30,7 +35,9 @@ import { TALEO } from './taleo'; // v38 ATS-C
 import { TEAMTAILOR } from './teamtailor'; // v38 ATS-A
 import type { ApiBoardDescriptor, KindTerms } from './types';
 import { UKG } from './ukg'; // v38 ATS-D
+import { UKGREADY } from './ukgready'; // v39 ATS
 import { WORKABLE } from './workable';
+import { WORKABLE_JOBS } from './workable-jobs'; // v39 WORK
 import { WORKDAY } from './workday';
 import { WORKDAY_SITE } from './workday-site';
 import { ZOHO_RECRUIT } from './zoho-recruit'; // v38 ATS-B
@@ -77,6 +84,13 @@ export const API_BOARDS = [
   SUCCESSFACTORS, // v38 ATS-D
   PHENOM, // v38 ATS-D
   JOBDIVA, // v38 ATS-D
+  WORKABLE_JOBS, // v39 WORK
+  CAREERPLUG, // v39 ATS
+  JAZZHR, // v39 ATS
+  DOVER, // v39 ATS
+  CLEARCOMPANY, // v39 ATS
+  UKGREADY, // v39 ATS
+  BULLHORN, // v39 BULL
 ] as const satisfies readonly ApiBoardDescriptor[];
 
 /** Every board kind's API part, as the base type. */

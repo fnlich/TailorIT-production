@@ -311,7 +311,7 @@ export async function markApplied(
         throw forbidden(NOT_IN_SCOPE);
       }
       try {
-        const read = await readShared(deps, posting, inFlight);
+        const read = await readShared(deps, posting, inFlight, { foundVia: 'extension' }); // v39 FIX-W (D1): the extension's add
         jobId = read.jobId;
         created = read.created;
         via = 'added';

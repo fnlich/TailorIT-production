@@ -101,6 +101,6 @@ export async function settleApprovedRecheck(deps: AppDeps, jobId: number, url: s
     );
     return 'closed';
   }
-  await noteUnverified(deps.db, { jobId, userId: null, url, origin: 'admin', reason: read.reason }, at);
+  await noteUnverified(deps.db, { jobId, userId: null, url, origin: 'admin', reason: read.reason, noBoard: read.noBoard === true }, at); // v39 FIX-P (D4)
   return 'unreadable';
 }

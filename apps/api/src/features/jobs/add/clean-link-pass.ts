@@ -1,5 +1,5 @@
 import { canonicalJobUrl, linkKey } from '@tailorit/shared';
-import { BOARD_DESCRIPTORS, type BoardDescriptor } from '@tailorit/shared/sourcing';
+import { BOARD_DESCRIPTORS, GREENHOUSE_BOARD, type BoardDescriptor } from '@tailorit/shared/sourcing'; // v39 GH: GREENHOUSE_BOARD
 import type { AppDeps } from '../../../core/context';
 import type { DailyStep } from '../../../core/feature';
 import { aliasValueHash } from '../../autofill/alias-key';
@@ -25,8 +25,20 @@ import { projectJobs } from '../search-projection/project';
 // pass. Done, it writes app_settings `v38:board-links` with the platforms it cleaned, what changed and the duplicates by
 // table; a later platform's clean link runs it again for that platform's hosts alone. A database with no job and no
 // tracker entry (a new install) writes nothing.
+//
+// v39 GH (SP v39 PLAN G2, G6): Greenhouse's clean link (an embed link, /embed/job_app?for=<board>&token=<id>&..., is its
+// posting's embed form, `for` and `token` alone, keyed as its job-board page: shared sourcing/boards/greenhouse.ts; the
+// embed form, a company-site board's Apply link, is left as it is) re-cleans its hosts' rows under a mark of its own,
+// `v39:greenhouse-embeds` (the same tables; the v38 mark's list never names Greenhouse). Where a stored link still names
+// the posting (a tracker entry added by hand keeps its link as given: its canonical form, `token` included), it becomes
+// the posting's link, so the posting's next add finds the entry. A link the add pipeline stored before v3.9 lost its
+// posting (its shared form dropped `token`: `…/embed/job_app?for=<board>`) and nothing kept it elsewhere (SP v39 build
+// GH.md, the G2 survey): those rows stay as they are, counted in the mark and logged once ("add those links again").
 
 const MARK = 'v38:board-links';
+/** v39 GH (G2): Greenhouse's own pass's mark, and the kinds whose pass is not the v38 mark's. */
+const GREENHOUSE_MARK = 'v39:greenhouse-embeds';
+const OWN_PASS_KINDS: ReadonlySet<string> = new Set(['greenhouse']);
 const PASS_BATCH = 1000;
 
 /** The tables the pass rewrites, by name (the mark's and the log's words). */
@@ -44,10 +56,13 @@ const duplicateIn = (tally: Tally, table: Table) => {
   tally.duplicates[table] = (tally.duplicates[table] ?? 0) + 1;
 };
 
-/** The board kinds that clean their links (a descriptor's cleanLink), with their hosts' pattern. */
+/**
+ * The board kinds that clean their links (a descriptor's cleanLink), with their hosts' pattern: those the v38 mark lists
+ * (v39 GH: Greenhouse's pass has a mark of its own, greenhouseEmbedsPass).
+ */
 export function cleaningBoards(): Array<{ kind: string; hosts: string }> {
   return (BOARD_DESCRIPTORS as readonly BoardDescriptor[])
-    .filter((board) => board.cleanLink && board.hosts)
+    .filter((board) => board.cleanLink && board.hosts && !OWN_PASS_KINDS.has(board.kind))
     .map((board) => ({ kind: board.kind, hosts: board.hosts! }));
 }
 
@@ -288,41 +303,103 @@ async function cleanedKinds(deps: AppDeps): Promise<Set<string>> {
   return new Set(kinds.filter((kind): kind is string => typeof kind === 'string'));
 }
 
-/** The daily step (see the top): rows changed; nothing once every cleaning platform is done. */
+/** Every table's rows on `hosts` re-cleaned (see the top), into `tally`; the duplicates logged with `what`. */
+async function rewriteStoredLinks(deps: AppDeps, hosts: string, tally: Tally, what: string): Promise<void> {
+  await rewriteJobs(deps, hosts, tally);
+  await rewriteEntries(deps, hosts, tally);
+  await rewriteKeys(deps, hosts, tally);
+  await rewriteAliases(deps, hosts, tally);
+  await rewriteVerifications(deps, hosts, tally);
+  await rewriteRejections(deps, hosts, tally);
+  await rewriteReviews(deps, hosts, tally);
+  await rewriteQueue(deps, hosts, tally);
+  await rewritePostingIds(deps, hosts, tally);
+  const duplicates = Object.values(tally.duplicates).reduce((sum, count) => sum + (count ?? 0), 0);
+  if (duplicates > 0) {
+    const where = Object.entries(tally.duplicates)
+      .map(([table, count]) => `${table} ${count}`)
+      .join(', ');
+    deps.log.warn(`[jobs] ${what}: ${duplicates} link(s) left as they were (their clean form is another row's already: ${where})`);
+  }
+}
+
+/** Writes a pass's mark (app_settings, json). */
+async function writeMark(deps: AppDeps, key: string, value: Record<string, unknown>, at: string): Promise<void> {
+  await deps.db.run(
+    `INSERT INTO app_settings(key, value, updated_at) VALUES (?, CAST(? AS json), ?)
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    [key, JSON.stringify(value), at],
+  );
+}
+
+/** Whether a database has anything to re-clean: a job or a tracker entry (a new install has none). */
+async function hasStoredLinks(deps: AppDeps): Promise<boolean> {
+  return (await deps.db.one('SELECT 1 FROM jobs UNION ALL SELECT 1 FROM applications LIMIT 1')) !== undefined;
+}
+
+/** The v38 mark's platforms not done yet (see the top): rows changed. */
+async function boardLinksPass(deps: AppDeps): Promise<number> {
+  const boards = cleaningBoards();
+  const done = await cleanedKinds(deps);
+  const todo = boards.filter((board) => !done.has(board.kind));
+  if (todo.length === 0 || !(await hasStoredLinks(deps))) return 0;
+  const tally: Tally = { changed: 0, duplicates: {} };
+  await rewriteStoredLinks(deps, hostsPattern(todo), tally, 'board links');
+  const at = deps.now().toISOString();
+  const kinds = [...new Set([...done, ...todo.map((board) => board.kind)])];
+  await writeMark(deps, MARK, { done: at, kinds, changed: tally.changed, duplicates: tally.duplicates }, at);
+  return tally.changed;
+}
+
+/**
+ * v39 GH (G2): the rows on Greenhouse's hosts whose stored link is an embed link with no posting (the add pipeline's
+ * shared form before v3.9, `…/embed/job_app?for=<board>`), by table, after the pass: the jobs (Apply links), the Couldn't
+ * verify rows, the link queue's open rows and the import rows.
+ */
+async function embedsWithoutPosting(deps: AppDeps, hosts: string): Promise<Record<string, number>> {
+  // v39 GH (G6): an embed link that names its posting (`token=`: a company-site board's Apply link) is none of them.
+  const count = async (sql: string) => Number((await deps.db.one<{ n: number }>(sql, [hosts, '%/embed/job_app%', '%token=%']))?.n ?? 0);
+  return {
+    jobs: await count('SELECT count(*) AS n FROM jobs WHERE apply_host ~ CAST(? AS text) AND apply_url LIKE ? AND apply_url NOT LIKE ?'),
+    verifications: await count('SELECT count(*) AS n FROM job_verifications WHERE host ~ CAST(? AS text) AND url LIKE ? AND url NOT LIKE ?'),
+    queue: await count("SELECT count(*) AS n FROM job_link_queue WHERE state <> 'done' AND host ~ CAST(? AS text) AND url LIKE ? AND url NOT LIKE ?"),
+    imports: await count('SELECT count(*) AS n FROM job_import_rows WHERE tailorit_url_host(url) ~ CAST(? AS text) AND url LIKE ? AND url NOT LIKE ?'),
+  };
+}
+
+/**
+ * v39 GH (SP v39 PLAN G2): Greenhouse's stored links re-cleaned once under its own mark (see the top): rows changed;
+ * nothing once marked, or on a new install. The mark keeps what changed, the duplicates and the rows whose embed link
+ * names no posting (logged once: those links are added again by hand).
+ */
+export async function greenhouseEmbedsPass(deps: AppDeps): Promise<number> {
+  if (await deps.db.one('SELECT 1 FROM app_settings WHERE key = ?', [GREENHOUSE_MARK])) return 0;
+  if (!(await hasStoredLinks(deps))) return 0;
+  const hosts = GREENHOUSE_BOARD.hosts!;
+  const tally: Tally = { changed: 0, duplicates: {} };
+  await rewriteStoredLinks(deps, hosts, tally, 'Greenhouse embed links');
+  const withoutPosting = await embedsWithoutPosting(deps, hosts);
+  const left = Object.values(withoutPosting).reduce((sum, count) => sum + count, 0);
+  if (left > 0) {
+    const where = Object.entries(withoutPosting)
+      .filter(([, count]) => count > 0)
+      .map(([table, count]) => `${table} ${count}`)
+      .join(', ');
+    deps.log.warn(`[jobs] Greenhouse embed links: ${left} stored link(s) name no posting (kept so before v3.9: ${where}); add those links again`);
+  }
+  const at = deps.now().toISOString();
+  await writeMark(deps, GREENHOUSE_MARK, { done: at, kinds: ['greenhouse'], changed: tally.changed, duplicates: tally.duplicates, withoutPosting }, at);
+  return tally.changed;
+}
+
+/**
+ * The daily step (see the top): rows changed; nothing once every cleaning platform is done (the v38 mark's platforms,
+ * then v39 GH: Greenhouse's under its own mark).
+ */
 export const boardLinksStep: DailyStep = {
   name: 'links-board-clean',
   async run(deps) {
-    const boards = cleaningBoards();
-    const done = await cleanedKinds(deps);
-    const todo = boards.filter((board) => !done.has(board.kind));
-    if (todo.length === 0) return 0;
-    const any = await deps.db.one('SELECT 1 FROM jobs UNION ALL SELECT 1 FROM applications LIMIT 1');
-    if (!any) return 0;
-    const hosts = hostsPattern(todo);
-    const tally: Tally = { changed: 0, duplicates: {} };
-    await rewriteJobs(deps, hosts, tally);
-    await rewriteEntries(deps, hosts, tally);
-    await rewriteKeys(deps, hosts, tally);
-    await rewriteAliases(deps, hosts, tally);
-    await rewriteVerifications(deps, hosts, tally);
-    await rewriteRejections(deps, hosts, tally);
-    await rewriteReviews(deps, hosts, tally);
-    await rewriteQueue(deps, hosts, tally);
-    await rewritePostingIds(deps, hosts, tally);
-    const duplicates = Object.values(tally.duplicates).reduce((sum, count) => sum + (count ?? 0), 0);
-    if (duplicates > 0) {
-      const where = Object.entries(tally.duplicates)
-        .map(([table, count]) => `${table} ${count}`)
-        .join(', ');
-      deps.log.warn(`[jobs] board links: ${duplicates} link(s) left as they were (their clean form is another row's already: ${where})`);
-    }
-    const at = deps.now().toISOString();
-    const kinds = [...new Set([...done, ...todo.map((board) => board.kind)])];
-    await deps.db.run(
-      `INSERT INTO app_settings(key, value, updated_at) VALUES (?, CAST(? AS json), ?)
-       ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-      [MARK, JSON.stringify({ done: at, kinds, changed: tally.changed, duplicates: tally.duplicates }), at],
-    );
-    return tally.changed;
+    const changed = await boardLinksPass(deps);
+    return changed + (await greenhouseEmbedsPass(deps)); // v39 GH (G2)
   },
 };

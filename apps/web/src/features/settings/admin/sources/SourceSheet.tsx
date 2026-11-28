@@ -36,6 +36,10 @@ import {
   robotsTone,
   runNowHint,
   robotsLabelOf, // v38 FIX-APP (ux L10)
+  alsoOnWorkableNext, // v39 FIX-W (D5)
+  sheetConfigOf, // v39 FIX-W (D5)
+  workableJobsCompanyIdOf, // v39 FIX-W (D5)
+  workableJobsCompanyName, // v39 FIX-W (D5)
   scheduleText,
   sourceDetail,
   sourceLine,
@@ -233,6 +237,7 @@ export function SourceDetails({
   now,
   onShowHost,
   terms,
+  onFindSource,
 }: {
   source: AdminSourceRow;
   settings: SourceSettings | null;
@@ -240,8 +245,13 @@ export function SourceDetails({
   onShowHost?: (host: string) => void;
   /** v37 BOARDS: the Terms row's content (the sheet's editor); its recorded terms, read only, by default. */
   terms?: ReactNode;
+  /** v39 FIX-W (D5): shows another source in the list (by its name): "Also on"'s Workable source. */
+  onFindSource?: (name: string) => void;
 }) {
-  const detail = settings ? sourceDetail({ kind: source.kind, config: settings.config }) : null;
+  // v39 FIX-W (D5): a Workable job search company's "Reads" names the company (its id on a line of its own).
+  const detail = settings ? sourceDetail({ kind: source.kind, config: sheetConfigOf(source, settings.config) }) : null;
+  const companyId = settings && workableJobsCompanyName(source, settings.config) ? workableJobsCompanyIdOf(source, settings.config) : '';
+  const alsoOn = settings?.alsoOnWorkableSource ?? null;
   return (
     <div className="flex flex-col gap-6" data-source-details={source.id}>
       <section aria-labelledby={`source-${source.id}-schedule`}>
@@ -310,7 +320,33 @@ export function SourceDetails({
         </h3>
         <dl className="mt-1 divide-y divide-divider-soft">
           <Fact label="Kind">{source.kindLabel}</Fact>
-          {detail && <Fact label="Reads">{detail}</Fact>}
+          {detail && (
+            <Fact label="Reads">
+              {detail}
+              {companyId && (
+                <span className="block text-[13px] leading-5 break-all text-muted-foreground" data-source-company-id="">
+                  Company id {companyId}
+                </span>
+              )}
+            </Fact>
+          )}
+          {/* v39 WORK (SP v39 PLAN W3): the same company's Workable account (its uid), said, never switched. v39 FIX-W (D5):
+              with the next step (open that source; turn it on to read the company's own board). */}
+          {settings?.alsoOnWorkable && (
+            <Fact label="Also on">
+              <span className="flex min-w-0 flex-col items-start gap-1" data-source-also-on="">
+                <span>apply.workable.com as {settings.alsoOnWorkable}</span>
+                <span className="text-[13px] leading-5 text-muted-foreground" data-source-also-on-next="">
+                  {alsoOnWorkableNext(alsoOn)}
+                </span>
+                {alsoOn && onFindSource && (
+                  <Button variant="link" className="max-sm:min-h-11" onClick={() => onFindSource(alsoOn.name)} data-source-also-on-show="">
+                    Show its Workable source
+                  </Button>
+                )}
+              </span>
+            </Fact>
+          )}
           <Fact label="Host">
             {source.host ? (
               onShowHost ? (
@@ -345,6 +381,7 @@ export function SourceSheet({
   pauseBusy = false,
   pausedHint = null,
   onTermsSaved,
+  onFindSource,
 }: {
   source: AdminSourceRow | null;
   open: boolean;
@@ -364,6 +401,8 @@ export function SourceSheet({
   pausedHint?: string | null;
   /** v37 FIX-37B (E8): the Terms editor saved the source's terms (the list's row takes them). */
   onTermsSaved?: (row: AdminSourceRow) => void;
+  /** v39 FIX-W (D5): shows another source in the list, by its name ("Also on"'s Workable source). */
+  onFindSource?: (name: string) => void;
 }) {
   const settings = useQuery({
     queryKey: sourceKeys.detail(source?.id ?? 0),
@@ -428,6 +467,7 @@ export function SourceSheet({
             settings={settings.data ?? null}
             now={now}
             onShowHost={onShowHost}
+            onFindSource={onFindSource} // v39 FIX-W (D5)
             // v37 BOARDS (PLAN B3): the Terms editor, afresh for each source.
             terms={<TermsEditor key={item.id} source={item} settings={settings.data ?? null} now={now} onSaved={onTermsSaved} />}
           />

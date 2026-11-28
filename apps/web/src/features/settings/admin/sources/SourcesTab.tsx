@@ -837,6 +837,12 @@ export function SourcesTab({ onShowRuns }: { onShowRuns: (sourceId: number) => v
         onShowRuns={onShowRuns}
         onShowHost={(host) => link({ tab: 'hosts', host })}
         onPurge={(source) => setPurging(source)}
+        // v39 FIX-W (D5): "Also on"'s Workable source: the list cleared of its filters and searched for it, the sheet closed.
+        onFindSource={(name) => {
+          setOpenId(null);
+          narrow(clearedFilters(filters));
+          setSearch(name);
+        }}
       />
       <PurgeDialog
         source={purging}

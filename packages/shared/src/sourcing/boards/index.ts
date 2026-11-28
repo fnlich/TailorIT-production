@@ -3,11 +3,16 @@ import { ASHBY_BOARD } from './ashby';
 import { AVATURE_BOARD } from './avature'; // v38 ATS-C
 import { BAMBOOHR_BOARD } from './bamboohr';
 import { BREEZY_BOARD } from './breezy';
+import { BULLHORN_BOARD } from './bullhorn'; // v39 BULL
 import { CAREER_SITE_BOARD } from './career-site';
+import { CAREERPLUG_BOARD } from './careerplug'; // v39 ATS
+import { CLEARCOMPANY_BOARD } from './clearcompany'; // v39 ATS
 import { DAYFORCE_BOARD } from './dayforce'; // v38 ATS-B
+import { DOVER_BOARD } from './dover'; // v39 ATS
 import { GEM_BOARD } from './gem'; // v38 ATS-A
 import { GREENHOUSE_BOARD } from './greenhouse';
 import { ICIMS_BOARD } from './icims';
+import { JAZZHR_BOARD } from './jazzhr'; // v39 ATS
 import { JOBDIVA_BOARD } from './jobdiva'; // v38 ATS-D
 import { JOBVITE_BOARD } from './jobvite'; // v38 ATS-C
 import { JOIN_BOARD } from './join'; // v38 ATS-B
@@ -27,8 +32,10 @@ import { TALEO_BOARD } from './taleo'; // v38 ATS-C
 import { TEAMTAILOR_BOARD } from './teamtailor'; // v38 ATS-A
 import type { BoardDescriptor, BoardLane, BoardUrl } from './types';
 import { UKG_BOARD } from './ukg'; // v38 ATS-D
+import { UKGREADY_BOARD } from './ukgready'; // v39 ATS
 import { boardHostOf, boardSegmentsOf, boardUrlOf } from './url';
 import { WORKABLE_BOARD } from './workable';
+import { WORKABLE_JOBS_BOARD } from './workable-jobs'; // v39 WORK
 import { WORKDAY_BOARD } from './workday';
 import { WORKDAY_SITE_BOARD } from './workday-site';
 import { ZOHO_RECRUIT_BOARD } from './zoho-recruit'; // v38 ATS-B
@@ -72,6 +79,13 @@ export const BOARD_DESCRIPTORS = [
   SUCCESSFACTORS_BOARD, // v38 ATS-D
   PHENOM_BOARD, // v38 ATS-D
   JOBDIVA_BOARD, // v38 ATS-D
+  WORKABLE_JOBS_BOARD, // v39 WORK
+  CAREERPLUG_BOARD, // v39 ATS
+  JAZZHR_BOARD, // v39 ATS
+  DOVER_BOARD, // v39 ATS
+  CLEARCOMPANY_BOARD, // v39 ATS
+  UKGREADY_BOARD, // v39 ATS
+  BULLHORN_BOARD, // v39 BULL
 ] as const;
 
 /** A board kind (a source kind with a descriptor). */
@@ -137,6 +151,34 @@ export function boardDescriptorOfHost(host: string): BoardDescriptor | null {
   return null;
 }
 
+// v39 BULL: a board kind whose links live on any host, recognised by their path (BoardDescriptor.linkPath: Bullhorn's
+// career portal on a company's WordPress site).
+/** The board kinds whose links are recognised by their path on any host, in the registry's order (a test's too). */
+const pathBoards = (): readonly BoardDescriptor[] => lookupBoards().filter((board) => board.linkPath);
+
+/** Whether an address's text holds a path board's path (a cheap test before the address is parsed). */
+export function linkHasBoardPath(address: string): boolean {
+  const boards = pathBoards();
+  if (boards.length === 0) return false;
+  const text = address.toLowerCase();
+  return boards.some((board) => text.includes(board.linkPath!));
+}
+
+/**
+ * The board kind whose links an address's path names on any host (BoardDescriptor.linkPath, its parseLink or boardOfUrl
+ * reading it), the first in the registry's order; null for any other address. The link reader asks it when no kind
+ * claims the address's host (boardDescriptorOfHost).
+ */
+export function boardDescriptorOfPath(url: BoardUrl): BoardDescriptor | null {
+  const path = url.pathname.toLowerCase();
+  for (const board of pathBoards()) {
+    if (!path.includes(board.linkPath!)) continue;
+    if (board.parseLink?.(url) || board.boardOfUrl?.(url, boardSegmentsOf(url))) return board;
+  }
+  return null;
+}
+// end v39 BULL
+
 /**
  * A board's name as candidates and sources keep it (discovery's candidateName for a board kind): normalised by its kind,
  * at most 300 characters, lower case unless its kind keeps the case; null for none.
@@ -167,7 +209,15 @@ export function boardOfAddress(address: string): { kind: BoardSourceKind; name: 
  * robots.txt, Phenom's and JobDiva's bot checks): a job of theirs is its adder's for good (no Retry read), and no source
  * of theirs is ever listed. The API's conformance test (v38-fixapp-names) pins this list against its descriptors.
  */
-export const NEVER_READ_BOARD_KINDS: readonly BoardSourceKind[] = ['successfactors', 'phenom', 'jobdiva'];
+export const NEVER_READ_BOARD_KINDS: readonly BoardSourceKind[] = [
+  'successfactors',
+  'phenom',
+  'jobdiva',
+  // v39 ATS (SP v39 PLAN "P"): Dover's job data, ClearCompany's and entertimeonline's (UKG Ready) pages are robots-disallowed.
+  'dover',
+  'clearcompany',
+  'ukgready',
+];
 
 /** Whether a link is on a platform TailorIT never reads (NEVER_READ_BOARD_KINDS); false for anything else. */
 export function isNeverReadLink(address: string | null | undefined): boolean {
@@ -193,24 +243,46 @@ export function sourceNameOf(kind: string, board: string, companyName?: string |
 
 /** The board kinds with a clean link of their own (none: every link keeps the generic canonical form). */
 const CLEANING_BOARDS = (BOARD_DESCRIPTORS as readonly BoardDescriptor[]).filter((board) => board.cleanLink && board.hosts);
+/** v39 BULL: the path boards with a clean link of their own (Bullhorn's portal). */
+const PATH_CLEANING_BOARDS = (BOARD_DESCRIPTORS as readonly BoardDescriptor[]).filter((board) => board.cleanLink && board.linkPath);
 
 /**
  * The clean form of a canonical link (SP v38 PLAN A2): its platform's cleanLink, or the link as it is. jobs/canonical.ts
  * canonicalJobUrl and identity.ts linkKey read it, so a platform's clean link is what jobs store and dedupe on.
  */
 export function cleanBoardLink(canonical: string): string {
-  if (CLEANING_BOARDS.length === 0 && TEST_BOARDS.length === 0) return canonical;
+  if (CLEANING_BOARDS.length === 0 && TEST_BOARDS.length === 0 && PATH_CLEANING_BOARDS.length === 0) return canonical; // v39 BULL
   const url = boardUrlOf(canonical);
   if (!url) return canonical;
-  const board = boardDescriptorOfHost(boardHostOf(url));
+  // v39 BULL: on a host no kind claims, a path board's clean link (Bullhorn's portal on a company's site).
+  const board = boardDescriptorOfHost(boardHostOf(url)) ?? boardDescriptorOfPath(url);
   return board?.cleanLink?.(url) ?? canonical;
 }
+
+/** v39 BULL: whether an address may have a path board's clean link (its path's text holds one's linkPath). */
+export const pathHasCleanLinks = (address: string): boolean => linkHasBoardPath(address);
 
 /** Whether the board kind of this host cleans its links (a cheap test before the clean link is worked out). */
 export function hostHasCleanLinks(host: string): boolean {
   if (CLEANING_BOARDS.length === 0 && TEST_BOARDS.length === 0) return false;
   return Boolean(boardDescriptorOfHost(host)?.cleanLink);
 }
+
+// v39 GH (SP v39 PLAN G6)
+/** The address a clean link is keyed by (its platform's keyLink: Greenhouse's embed form, its board page), or the link. */
+export function boardKeyLink(clean: string): string {
+  const url = boardUrlOf(clean);
+  if (!url) return clean;
+  return boardDescriptorOfHost(boardHostOf(url))?.keyLink?.(url) ?? clean;
+}
+
+/** The parameters ("<name>=<value>") a canonical link's platform names its posting by (linkParameters), for the shared form. */
+export function boardLinkParameters(canonical: string): ReadonlySet<string> {
+  const url = boardUrlOf(canonical);
+  const board = url ? boardDescriptorOfHost(boardHostOf(url)) : undefined;
+  return new Set(url && board?.linkParameters ? (board.linkParameters(url) ?? []) : []);
+}
+// end v39 GH
 
 /** A lane as the registry gives it: its hosts and the kinds that declare it. */
 export interface RegisteredBoardLane extends BoardLane {
@@ -243,7 +315,7 @@ export { BAMBOOHR_BOARD, BAMBOOHR_OWN_LABELS, bamboohrCompany, bamboohrCompanyOf
 export { BREEZY_BOARD, breezyCompany, breezyCompanyOfTyped } from './breezy'; // v38 ATS-A: breezyCompanyOfTyped
 export { CAREER_SITE_BOARD } from './career-site';
 export { GEM_API_HOST, GEM_BOARD, GEM_JOBS_HOST, gemBoard, gemPostLink } from './gem'; // v38 ATS-A
-export { GREENHOUSE_BOARD, greenhouseToken } from './greenhouse';
+export { GREENHOUSE_BOARD, greenhouseEmbedKeyLink, greenhouseEmbedParameters, greenhouseEmbedPostingLink, greenhouseEmbedUrl, greenhouseToken } from './greenhouse'; // v39 GH: the embed helpers
 export { ICIMS_BOARD, ICIMS_BOARD_HOST, ICIMS_SERVICE_HOST, icimsBoardOf, icimsBoardOfTyped, icimsHostOf, isIcimsBoardHost } from './icims';
 export { LEVER_BOARD, leverRegionOf, leverSite } from './lever';
 export { PERSONIO_BOARD, personioBoardName, personioCompany } from './personio';
@@ -273,3 +345,34 @@ export { UKG_BOARD, ukgPostingOf, ukgPostingUrl, ukgTenant } from './ukg';
 export { SUCCESSFACTORS_BOARD, successFactorsCompany, successFactorsPostingOf } from './successfactors';
 export { PHENOM_BOARD, phenomPostingOf, phenomTenant } from './phenom';
 export { JOBDIVA_BOARD, jobDivaPortalKey, jobDivaPostingOf } from './jobdiva';
+// v39 WORK
+export {
+  WORKABLE_JOBS_BOARD,
+  WORKABLE_JOBS_HOST,
+  workableJobsCompanyOf,
+  workableJobsCompanyUrl,
+  workableJobsViewOf,
+  workableJobsViewUrl,
+  workableViewId,
+  workableViewIdOfUuid,
+} from './workable-jobs';
+// v39 ATS
+export { CAREERPLUG_BOARD, careerplugCompany, careerplugCompanyOfTyped, careerplugJobUrl, careerplugPostingOf } from './careerplug';
+export { JAZZHR_BOARD, jazzhrBoardUrl, jazzhrCompany, jazzhrCompanyOfTyped, jazzhrJobUrl, jazzhrPostingOf } from './jazzhr';
+export { DOVER_BOARD, doverCompany, doverJobUrl, doverPostingOf } from './dover';
+export { CLEARCOMPANY_BOARD, clearCompanyJobUrl, clearCompanyName, clearCompanyPostingOf } from './clearcompany';
+export { UKGREADY_BOARD, ukgReadyCompany, ukgReadyJobUrl, ukgReadyPostingOf } from './ukgready';
+// v39 BULL
+export {
+  BULLHORN_BOARD,
+  BULLHORN_CORP_TOKEN,
+  BULLHORN_PLUGIN_PATH,
+  BULLHORN_REST_HOSTS,
+  BULLHORN_SWIMLANE,
+  bullhornPortalOf,
+  bullhornPortalOfConfig,
+  bullhornPostingLink,
+  bullhornSite,
+  bullhornSiteOfTyped,
+  type BullhornPortal,
+} from './bullhorn';

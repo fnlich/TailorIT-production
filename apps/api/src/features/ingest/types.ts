@@ -281,6 +281,12 @@ export interface RawPosting {
   sections?: RawSections | null;
   /** The original posting: Apply always opens it. */
   url: string;
+  /**
+   * v39 GH (SP v39 PLAN G6): the posting's page on the company's own site when it is not `url` (a Greenhouse board on the
+   * company's domain: its absolute_url, while `url` is the board's embed form): kept as one of the job's keys, never its
+   * Apply link (adapters/greenhouse.ts; embedded-boards.ts remembers the site from it).
+   */
+  pageUrl?: string | null;
   locations?: string[];
   /** Places the source knows precisely (the lake's region/state), used when `locations` names none. */
   places?: ParsedLocation[];
@@ -421,8 +427,15 @@ export class SourceNotFoundError extends IngestError {
  * (jobs/add/verdict.ts atsFailure, jobs/add/board-link.ts boardLinkFailure) and a re-check leaves the link as it is.
  */
 export class PostingUnreadableError extends IngestError {
-  constructor(readonly reason: JobVerifyReason) {
+  /**
+   * v39 FIX-P (SP v39 FIXES-39 D3, D4): the platform answered that the link's board does not exist (Greenhouse has no such
+   * board, CareerPlug no such company, the site no Bullhorn portal): its link adds no source, and Couldn't verify says
+   * "No such board". Only with `no_posting`.
+   */
+  readonly noBoard: boolean;
+  constructor(readonly reason: JobVerifyReason, options: { noBoard?: boolean } = {}) {
     super(`The posting can't be read (${reason}).`);
     this.name = 'PostingUnreadableError';
+    this.noBoard = options.noBoard === true && reason === 'no_posting';
   }
 }

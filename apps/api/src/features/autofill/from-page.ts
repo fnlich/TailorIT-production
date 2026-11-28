@@ -471,7 +471,7 @@ async function readOwnPage(deps: AppDeps, page: PageReading): Promise<PageJobRea
   if (!address || page.linkedIn) return { kind: 'unreadable', reason: 'unreadable_host' };
   const url = new URL(address);
   if (isRefusedPageHost(url.hostname)) return { kind: 'unreadable', reason: 'unreadable_host' };
-  return readPageToSharedJob(deps, address);
+  return readPageToSharedJob(deps, address, { foundVia: 'extension' }); // v39 FIX-W (D1)
 }
 
 /**
@@ -548,7 +548,7 @@ export async function addFromPage(
     // the person's own job made from the page's text while the ATS would not give the posting: read now, the posting
     // takes its place (upgradeOwnPageJob: aliases, tracker entry and queue moved, the page job closed and retired).
     try {
-      const read = await readShared(deps, posting, inFlight);
+      const read = await readShared(deps, posting, inFlight, { foundVia: 'extension' }); // v39 FIX-W (D1): the extension's add
       if (!ownPage || (await upgradeOwnPageJob(deps, userId, found.id, read.jobId))) {
         if (ownPage) via = 'ats';
         jobId = read.jobId;
@@ -559,7 +559,7 @@ export async function addFromPage(
     }
   } else if (jobId === null && posting) {
     try {
-      const read = await readShared(deps, posting, inFlight);
+      const read = await readShared(deps, posting, inFlight, { foundVia: 'extension' }); // v39 FIX-W (D1): the extension's add
       jobId = read.jobId;
       created = read.created;
       via = 'ats';

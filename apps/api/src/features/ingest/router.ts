@@ -143,6 +143,12 @@ const WorkableConfig = z.object({
   account: z.string().trim().min(1, 'Enter the Workable account name.').max(300),
   companyName,
 });
+/**
+ * v39 FIX-W (SP v39 FIXES-39 D2; REVIEW39-beh L3): the settings TailorIT learns itself and never takes from an admin
+ * (Add source's and Test's bodies drop them as unknown keys; PATCH ignores them): a Workable account's or a job search
+ * company's uid (adapters/workable.ts keepWorkableUid, adapters/workableJobs.ts keepSourceUid).
+ */
+const LEARNT_CONFIG_KEYS: ReadonlySet<string> = new Set(['uid']);
 /** A Workable account the admin typed that names none (a /j/<shortcode> link): the field's own message. */
 const noWorkableAccount = () =>
   validationFailed('Enter the Workable account name.', { 'config.account': 'Enter the account name.' });
@@ -565,7 +571,10 @@ async function patchSource(
   if (patch.enabled === true && (await sourceOptedOut(db, id))) throw refuse(deps, 'conflict', 'MSG_INGEST_SOURCE_OPTED_OUT');
   let config = source.config;
   if (patch.config) {
-    const merged = { ...source.config, ...patch.config };
+    // v39 FIX-W (SP v39 FIXES-39 D2; REVIEW39-beh L3): a learnt setting (a Workable account's or a job search company's
+    // `uid`) is never an admin's input: the source's own is kept (dropped below when its board changes), a typed one ignored.
+    const typed = Object.fromEntries(Object.entries(patch.config).filter(([key]) => !LEARNT_CONFIG_KEYS.has(key)));
+    const merged = { ...source.config, ...typed };
     if (source.kind === 'greenhouse') {
       const parsed = parseInput(GreenhouseConfig, merged, 'source settings');
       config = { ...merged, token: greenhouseToken(parsed.token) };
@@ -580,6 +589,8 @@ async function patchSource(
       const account = workableAccount(parsed.account);
       if (!account) throw noWorkableAccount();
       config = { ...merged, account };
+      // v39 WORK (SP v39 PLAN W2): another account's uid is not this one's: learnt again on the next run.
+      if (account !== workableAccount(String(source.config.account ?? ''))) delete config.uid;
     } else if (source.kind === 'ft_lake') {
       parseInput(LakeConfig, merged, 'source settings');
       config = merged;
@@ -591,7 +602,10 @@ async function patchSource(
       // employer's name (v38 FRAME: every field-added board kind's, by its descriptor).
       const board = FIELD_BOARDS.get(source.kind)!;
       config = { ...merged, ...fieldConfig(board, parseInput(fieldConfigSchema(board), merged, 'source settings')) };
-    } else if (source.kind === 'usajobs' || source.kind === 'himalayas' || source.kind === 'jobicy') {
+      // v39 FIX-W (D2): another board's uid is not this one's (a job search company changed): learnt again.
+      const key = board.board.configKey;
+      if (String(config[key] ?? '') !== String(source.config[key] ?? '')) delete config.uid;
+    } else if (source.kind === 'usajobs'|| source.kind === 'himalayas' || source.kind === 'jobicy') {
       // v30 S4: the feeds' search settings.
       const schema = { usajobs: UsajobsConfigSchema, himalayas: HimalayasConfigSchema, jobicy: JobicyConfigSchema }[source.kind];
       config = feedSource(source.kind, parseInput(schema, merged, 'source settings'), source.name).config;

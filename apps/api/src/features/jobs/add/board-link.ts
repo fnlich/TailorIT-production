@@ -1,5 +1,5 @@
 import type { JobVerifyReason } from '@tailorit/shared';
-import { sourceNameOf, type BoardSourceKind } from '@tailorit/shared/sourcing'; // v38 FIX-APP: sourceNameOf (ux L12)
+import { sourceNameOf, type BoardSourceKind, type JobSourceFoundVia } from '@tailorit/shared/sourcing'; // v38 FIX-APP: sourceNameOf (ux L12); v39 FIX-W: JobSourceFoundVia
 import { nowIso, type AppDeps } from '../../../core/context';
 import type { DbQueries } from '../../../core/db/types';
 import { AppError } from '../../../core/http/errors';
@@ -8,19 +8,21 @@ import { OutboundRefusedError } from '../../../core/http/outbound';
 import { ADD_JOB_FETCH_TIMEOUT_MS } from '../../autofill/jobs';
 import { insertSourceIfNameFree } from '../../autofill/sources';
 import { str } from '../../ingest/adapters/common'; // v37 FIX-37A (E6)
-import { apiBoardOf, boardSourceConfig, type ApiBoardDescriptor } from '../../ingest/boards/index'; // v38 FRAME: the board registry
+import { apiBoardOf, boardOfInput, boardSourceConfig, type ApiBoardDescriptor } from '../../ingest/boards/index'; // v38 FRAME: the board registry; v39 WORK: boardOfInput
+import type { PostingReadOptions } from '../../ingest/boards/types'; // v39 WORK
 import { readBoardLink } from '../../ingest/boards/links'; // v38 FRAME (A2): the API's link reader
 import { linkFeedReads } from '../../ingest/boards/feed-cache'; // v38 FRAME (A3); v38 FIX-C (beh-M2): linkFeedReads
 import { clearGoneSighting, liveLinkOf, settleGoneSighting } from '../../ingest/boards/sightings'; // v38 FIX-C (D2)
 import { careerPostingIdOf } from '../../ingest/career/run'; // v37 FIX-37A (F10)
 import { sourcesOfBoard } from '../../ingest/discovery/offer';
 import { HostHeldError, IngestHttpError } from '../../ingest/http';
+import { importBoardOfUrl, noteImportFind } from '../../ingest/import-sources'; // v39 FIX-W (D1)
 import { sourceHashOf, storedSourceJobId } from '../../ingest/normalize';
 import { fetchPosting, type PostingAnswer, type PostingRef } from '../../ingest/postings';
 import { RobotsRefusal } from '../../ingest/robots';
 import { requireIngest } from '../../ingest/service';
 import { getSourceRecord, termsForbidReads } from '../../ingest/sources'; // v37 INT-B; v37 INT-2b termsForbidReads
-import { ADDED_BY_AUTOFILL, IngestError, PostingUnreadableError, SOURCE_KIND_LABEL, type SourceRecord } from '../../ingest/types';
+import { ADDED_BY_AUTOFILL, IngestError, PostingUnreadableError, SOURCE_KIND_LABEL, UNRUN_KINDS, type SourceRecord } from '../../ingest/types'; // v39 FIX-W: UNRUN_KINDS
 import { holdNewJob } from '../../job-reviews/new-jobs';
 import { readWaitsForAdmin, settleHeldAfterRead } from './held';
 import { sharedAddress } from './address';
@@ -176,7 +178,7 @@ function reasonOf(error: unknown, signal: AbortSignal): JobVerifyReason {
  */
 export function boardLinkFailure(error: unknown, signal: AbortSignal, kind: BoardLink['kind']): LinkRead {
   // v38 FRAME (A3): the platform's own word (a readPosting's signal): try later or can't read, with its reason.
-  if (error instanceof PostingUnreadableError) return { kind: 'unreadable', reason: error.reason };
+  if (error instanceof PostingUnreadableError) return { kind: 'unreadable', reason: error.reason, ...(error.noBoard ? { noBoard: true as const } : {}) }; // v39 FIX-P (D3, D4)
   const pause = pauseOf(error, SOURCE_KIND_LABEL[kind]);
   if (pause) return { kind: 'unreadable', reason: 'unavailable', pause };
   if (error instanceof IngestHttpError && (error.status === 404 || error.status === 410)) return { kind: 'closed' };
@@ -194,6 +196,94 @@ async function keepCompanyName(db: DbQueries, sourceId: number, name: string): P
     [name, sourceId],
   );
 }
+
+// v39 WORK (SP v39 PLAN W2, W3) ----------------------------------------------------------------------------------------
+
+/**
+ * The board of a source of `kind` that learnt `uid` (config.uid: a Workable account's, adapters/workable.ts
+ * keepWorkableUid), an enabled one first, with its company name; null for none, or for one whose terms say TailorIT
+ * doesn't read it (its board is never asked: the job stays the job search's). A job search link's read asks it
+ * (ingest/boards/workable-jobs.ts): the account is never guessed from a name.
+ */
+export function knownAccountOf(db: DbQueries): NonNullable<PostingReadOptions['knownAccount']> {
+  return async (kind, uid) => {
+    const row = await db.one<{ config: Record<string, unknown> | string; terms_status: string | null }>(
+      `SELECT config, terms_status FROM job_sources WHERE kind = ? AND lower(config->>'uid') = ? ORDER BY enabled DESC, id LIMIT 1`,
+      [kind, uid.toLowerCase()],
+    );
+    if (!row || termsForbidReads(row.terms_status)) return null;
+    const config = typeof row.config === 'string' ? (JSON.parse(row.config) as Record<string, unknown>) : row.config;
+    const descriptor = apiBoardOf(kind);
+    const raw = descriptor?.board.boardOfConfig?.(config) ?? null;
+    const board = descriptor && raw ? boardOfInput(descriptor, raw) : '';
+    return board ? { board, companyName: str(config.companyName) } : null;
+  };
+}
+
+/** Keeps settings a read named on its board's source, each where the source has none (its config's string keys). */
+async function keepSourceConfig(t: DbQueries, sourceId: number, values: Record<string, unknown>, now: string): Promise<void> {
+  for (const [key, value] of Object.entries(values)) {
+    if (typeof value !== 'string' || !/^[a-zA-Z]{1,40}$/.test(key)) continue;
+    await t.run(
+      `UPDATE job_sources SET config = jsonb_set(config, ARRAY[CAST(? AS text)], to_jsonb(CAST(? AS text))), updated_at = CAST(? AS timestamptz)
+       WHERE id = ? AND COALESCE(config->>CAST(? AS text), '') = ''`,
+      [key, value, now, sourceId, key],
+    );
+  }
+}
+
+// end v39 WORK
+
+// v39 FIX-W (SP v39 FIXES-39 D1; REVIEW39-ux M1) -----------------------------------------------------------------------
+// Every board a link's read makes or finds a source for (Add job, the extension, MCP, a person's import, the link queue,
+// Retry read, an admin's approval; Greenhouse, Lever, Ashby, Workable, Workday and every board kind of v3.7-v3.9) is off
+// and "Waiting for an admin" at once (in Admin › Sources' chip), its "Found by" saying how: a person's link
+// (`application_link`), the extension's add (`extension`), a board on a company's own site (`company_site`, v3.8.1 G3),
+// an admin import's read (`import`). Never turned on: only an admin's enableSources does. WORK's per-kind
+// `linkSourcesWait` is gone.
+
+/** How a link that made or found a board's source came (job_sources.discovered_via; see above). */
+export type LinkFoundVia = Extract<JobSourceFoundVia, 'application_link' | 'extension' | 'company_site' | 'import'>;
+/** How a person's link came: through the extension, or any other way (the default). */
+export type PersonLinkVia = Extract<LinkFoundVia, 'application_link' | 'extension'>;
+
+/**
+ * A source a link's read made (Add job's mark: off, never turned on, found no other way) is found by that link: `via`,
+ * Add job's mark gone, so Admin › Sources says "Waiting for an admin" (sources.ts isWaitingForAdmin). Never a source an
+ * admin added, one an admin ever turned on, or one found another way (each keeps what it has); nor a source of a kind
+ * that never runs (a Workday tenant's single postings, a links-only platform's: UNRUN_KINDS), which no admin can turn on,
+ * so it never waits for one (it keeps Add job's mark, as before). An admin import's mark (`import`) is a find of its run
+ * too, made by it (Admin › Runs' Sources found, and its Enable all: import-sources.ts noteImportFind). In the store's
+ * transaction.
+ */
+export async function markFoundByLink(
+  t: DbQueries,
+  source: Pick<SourceRecord, 'id' | 'kind'>,
+  via: LinkFoundVia,
+  now: string,
+  runId: number | null = null,
+): Promise<void> {
+  if (UNRUN_KINDS.includes(source.kind)) return;
+  const { changes } = await t.run(
+    `UPDATE job_sources SET discovered_via = ?, config = config - 'addedBy', updated_at = CAST(? AS timestamptz)
+     WHERE id = ? AND NOT enabled AND enabled_at IS NULL AND discovered_via IS NULL AND config->>'addedBy' = ?`,
+    [via, now, source.id, ADDED_BY_AUTOFILL],
+  );
+  if (changes > 0 && via === 'import') await noteImportFind(t, runId, source.id, true, now);
+}
+
+/**
+ * The way a board-link read's source is found (markFoundByLink), or null when another step marks it: an admin import's
+ * read of a link whose own board the import remembers afterwards (import-pipeline.ts afterLanding: rememberImportBoard
+ * adopts the source, with the import's company name), as before.
+ */
+function boardLinkFoundVia(url: string, options: PageReadOptions, kept: Pick<BoardLink, 'kind' | 'board'>): LinkFoundVia | null {
+  if (!options.importRead) return options.foundVia ?? 'application_link';
+  const remembered = importBoardOfUrl(url);
+  const same = remembered !== null && remembered.kind === kept.kind && remembered.name.toLowerCase() === kept.board.toLowerCase();
+  return same ? null : 'import';
+}
+// end v39 FIX-W
 
 /**
  * Reads a BambooHR or iCIMS link (see the top) and stores its posting as a shared job: the job, closed (a 404 or 410, a
@@ -240,9 +330,11 @@ export async function readBoardLinkToSharedJob(deps: AppDeps, url: string, optio
       // v38 FIX-C (REVIEW38-beh M2): never closed from a kept feed alone: a posting missing from a feed kept from an
       // earlier read has the feed read again (fresh) once; Retry read and Edit job's read (`freshFeed`) use none.
       const reads = linkFeedReads(deps, { fresh: options.freshFeed === true });
-      answer = await fetchPosting(http, ref, { config, signal, now: deps.now, feeds: reads.feeds });
+      const knownAccount = knownAccountOf(deps.db); // v39 WORK (W2): a job search company's Workable account
+      // v39 GH (SP v39 PLAN G4): a link's read (`confirmGone`): closed only on the platform's positive sign.
+      answer = await fetchPosting(http, ref, { config, signal, now: deps.now, feeds: reads.feeds, knownAccount, confirmGone: true });
       if (!answer.found && reads.reused()) {
-        answer = await fetchPosting(http, ref, { config, signal, now: deps.now, feeds: linkFeedReads(deps, { fresh: true }).feeds });
+        answer = await fetchPosting(http, ref, { config, signal, now: deps.now, feeds: linkFeedReads(deps, { fresh: true }).feeds, knownAccount, confirmGone: true });
       }
     }
   } catch (error) {
@@ -267,7 +359,9 @@ export async function readBoardLinkToSharedJob(deps: AppDeps, url: string, optio
   // v38 ATS-C: a link that names no board is kept under the board its posting's page names (Paylocity's "View All Jobs"),
   // its source's terms and company name read now (one page was read to learn the board); a page that names none stores
   // nothing (can't read).
-  const own = link.board ? null : answer.board ? { ...link, board: answer.board } : null;
+  // v39 WORK (SP v39 PLAN W2): of the kind the read names when it is another (a Workable job search link that is its
+  // company's Workable account's posting: that account, its shortcode).
+  const own = link.board ? null : answer.board ? { ...link, board: answer.board, ...(answer.kind ? { kind: answer.kind, externalId: answer.raw.sourceJobId } : {}) } : null;
   if (!link.board && !own) return { kind: 'unreadable', reason: 'no_posting' };
   const ownSource = own ? await boardSource(deps.db, own) : null;
   if (ownSource && termsForbidReads(ownSource.termsStatus)) return { kind: 'unreadable', reason: 'terms' };
@@ -299,6 +393,11 @@ export async function readBoardLinkToSharedJob(deps: AppDeps, url: string, optio
       const source = await boardSourceOrNew(t, keptUnder, now, names ? usedName : null, names ? usedName : filled.company.name || null); // v38 ATS-C: `keptUnder`
       // v37 FIX-37A (E6): a BambooHR source with no company name keeps the one this read used.
       if (names && usedName && !str(source.config.companyName)) await keepCompanyName(t, source.id, usedName);
+      // v39 WORK (SP v39 PLAN W3): the settings the read names for its board's source (a job search company's uid), and a
+      // source a link made is found by this link (never one already on). v39 FIX-W (D1): of every kind.
+      if (answer.sourceConfig && source.kind === keptUnder.kind) await keepSourceConfig(t, source.id, answer.sourceConfig, now);
+      const via = boardLinkFoundVia(url, options, keptUnder); // v39 FIX-W (D1)
+      if (via) await markFoundByLink(t, source, via, now, options.importRead?.runId ?? null);
       // v37 FIX-37A (F10): kept under an iCIMS host's career site, the posting is that site's page, by its own key.
       const careerKey = source.kind === 'career_site' ? careerPostingIdOf(posting.url) : null; // v38 FIX-APP: `posting`
       const raw = careerKey ? { ...posting, sourceJobId: careerKey } : posting;

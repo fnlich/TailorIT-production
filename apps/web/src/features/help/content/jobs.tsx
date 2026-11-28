@@ -159,8 +159,14 @@ function AddJob() {
           <Ui>One link</Ui>: paste a posting&apos;s link. <Ui>Add details</Ui> (optional) takes its company, title, description,
           rate and location: TailorIT uses them only when it cannot read the link, and the rate only when the posting names no
           pay. A job on a company&apos;s own careers page that shows a Greenhouse or Ashby job board (its link has gh_jid= or
-          ashby_jid=) is read from that board. Apply opens the page the board names for the job, and adding the company&apos;s
-          link again finds the same job.
+          ashby_jid=) is read from that board. Apply opens the board&apos;s own page for the job (for a Greenhouse board,
+          Greenhouse&apos;s application form), and adding the company&apos;s link again finds the same job.{' '}
+          {/* v39 FIX-P (SP v39 FIXES-39 D6; REVIEW39-ux L1, L2): Apply as G6 made it; the sentences keep their spaces. */}
+          A job on Workable job search (jobs.workable.com) is read from its page; when TailorIT knows the company&apos;s
+          own Workable account, the job is that account&apos;s posting, and adding the job search link again finds it.{' '}
+          {/* v39 GH (SP v39 PLAN G1-G5) */}
+          A Greenhouse board&apos;s own embed link (job_app?for=...&amp;token=...) is read from Greenhouse as that job&apos;s
+          posting; one that has expired says the posting has closed.{' '}
           A link it cannot read makes a job only you see, marked <Ui>{t('LABEL_JOB_FROM_BROWSER')}</Ui>, with Retry read
           (a Retry read that finds the posting closed marks that job closed). When the site has asked TailorIT to slow down (Workday
           sites often do), Add job says when to try again and keeps nothing. A posting that doesn&apos;t name its company (some
@@ -248,7 +254,7 @@ export const JOBS_SECTION: GuideSection = {
       id: 'jobs-save',
       title: 'Save, apply and add a job',
       // v35 OPSWEB: importing a file or a sheet.
-      keywords: ['select', 'unsave', 'mark as applied', 'add job', 'link', 'import', 'csv', 'xlsx', 'google sheet', 'download these rows', 'greenhouse', 'ashby', 'embedded', 'careers page', 'gh_jid', 'ashby_jid'], // v381 EMBED: greenhouse, ashby; v381 FIX (ux-L1): the last four
+      keywords: ['select', 'unsave', 'mark as applied', 'add job', 'link', 'import', 'csv', 'xlsx', 'google sheet', 'download these rows', 'greenhouse', 'ashby', 'embedded', 'careers page', 'gh_jid', 'ashby_jid', 'workable', 'jobs.workable.com', 'job_app', 'applytojob', 'jazzhr', 'bullhorn', 'dover', 'careerplug', 'clearcompany', 'entertimeonline', 'ukg ready'], // v381 EMBED: greenhouse, ashby; v381 FIX (ux-L1): embedded, careers page, gh_jid, ashby_jid; v39 WORK: workable, jobs.workable.com; v39 GH: job_app; v39 FIX-P (D5): the v3.9 platforms
       Body: SaveAndApply,
     },
     { id: 'jobs-report', title: 'Report a job', keywords: ['closed', 'scam', 'wrong'], Body: Report },

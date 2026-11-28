@@ -744,6 +744,8 @@ export const CandidateFunnelSchema = z.object({
       query: z.number().int().nonnegative(),
       queries: z.number().int().nonnegative(),
       finishedAt: IsoDateTime.nullable(),
+      /** v39 INT (C1): when the index's robots.txt refused its queries (the search is off, asked again weekly); null: not. */
+      robotsRefusedAt: IsoDateTime.nullable().optional(),
     })
     .optional(),
   // end v30 S2

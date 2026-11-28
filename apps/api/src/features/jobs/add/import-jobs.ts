@@ -189,7 +189,7 @@ class RowOfKnownJob extends Error {
 export async function jobFromRow(
   deps: AppDeps,
   source: SourceRecord,
-  input: { url: string; details: JobRowDetails; reason: JobVerifyReason },
+  input: { url: string; details: JobRowDetails; reason: JobVerifyReason; noBoard?: boolean }, // v39 FIX-P (D4): noBoard
 ): Promise<RowJob> {
   const ingest = requireIngest(deps);
   const raw = postingOfRow(input.url, input.details);
@@ -206,7 +206,7 @@ export async function jobFromRow(
           if (!link) throw new Error('import: the row could not be stored');
           const jobId = Number(link.job_id);
           if (outcome.counts.created === 0) throw new RowOfKnownJob(jobId);
-          await holdImported(s, jobId, input.url, input.reason, at);
+          await holdImported(s, jobId, input.url, input.reason, at, { noBoard: input.noBoard === true }); // v39 FIX-P (D4)
           return { jobId, created: true };
         });
       } catch (error) {
@@ -229,7 +229,7 @@ export async function holdImported(
   url: string,
   reason: JobVerifyReason,
   at: string,
-  options: { reopen?: boolean } = {},
+  options: { reopen?: boolean; noBoard?: boolean } = {}, // v39 FIX-P (D4): noBoard, the read said no such board
 ): Promise<boolean> {
   // v36 IMPORTTIME (I1): dated the import's (never moved back). v37 CLOSED (C2): `reopen` only for a job an admin's
   // rejection closed that an admin's import asks for again (import-pipeline.ts unreadableKnown, H3).
@@ -241,6 +241,6 @@ export async function holdImported(
   );
   if (changes === 0) return false;
   await projectJob(t, jobId);
-  await noteUnverified(t, { jobId, userId: null, url, origin: 'import', reason, addedBy: null }, at);
+  await noteUnverified(t, { jobId, userId: null, url, origin: 'import', reason, addedBy: null, noBoard: options.noBoard === true }, at); // v39 FIX-P (D4)
   return true;
 }

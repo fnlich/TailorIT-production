@@ -4,7 +4,7 @@ import { nowIso, type AppDeps } from '../../../core/context';
 import { AppError, validationFailed } from '../../../core/http/errors';
 import { closeLink } from '../../../core/seams';
 import { approveUnverifiedJob } from './approve';
-import { listedSql, rejectLink, unverifiedFilterSql, type UnverifiedFilter } from './verification'; // v37 REVIEW: listedSql
+import { havingSql, listedSql, rejectLink, unverifiedFilterSql, type UnverifiedFilter } from './verification'; // v37 REVIEW: listedSql; v39 REASON: havingSql
 
 // v35 IMPORT (SP v35 PLAN.md H3): Admin › Review › Couldn't verify, a selection or every row at once.
 //   - Approve: each row as the single Approve does (approve.ts approveUnverifiedJob: the job published as it is, the
@@ -124,9 +124,13 @@ function upToBound(upTo: string): { lastJobId: number; at: string } {
 export async function countUnverifiedUpTo(deps: AppDeps, filter: UnverifiedFilter): Promise<UnverifiedCount> {
   const at = deps.now(); // before the count: nothing changed after it is in its upTo
   const where = unverifiedFilterSql(filter);
+  // v39 REASON: with the Reason filter, a link's badge decides (its notes grouped).
   const row = await deps.db.one<{ n: number; last: number | null }>(
-    `SELECT count(DISTINCT v.url_key)::int AS n, max(v.job_id) AS last FROM job_verifications v JOIN jobs j ON j.id = v.job_id WHERE ${listedSql(deps)}${where.sql}`,
-    where.params,
+    where.having
+      ? `SELECT count(*)::int AS n, max(x.last) AS last FROM (SELECT max(v.job_id) AS last FROM job_verifications v JOIN jobs j ON j.id = v.job_id
+           WHERE ${listedSql(deps)}${where.sql} GROUP BY v.url_key${havingSql(where.having)}) x`
+      : `SELECT count(DISTINCT v.url_key)::int AS n, max(v.job_id) AS last FROM job_verifications v JOIN jobs j ON j.id = v.job_id WHERE ${listedSql(deps)}${where.sql}`,
+    [...where.params, ...where.havingParams],
   );
   return { count: Number(row?.n ?? 0), upTo: `${Number(row?.last ?? 0)}@${at.getTime()}` };
 }
@@ -136,9 +140,9 @@ async function nextBatch(deps: AppDeps, filter: UnverifiedFilter, tried: Readonl
   const where = unverifiedFilterSql(filter);
   const rows = await deps.db.all<{ job_id: number }>(
     `SELECT min(v.job_id) AS job_id FROM job_verifications v JOIN jobs j ON j.id = v.job_id
-     WHERE ${listedSql(deps)}${where.sql} GROUP BY v.url_key${bound ? ` HAVING ${WITHIN_UP_TO}` : ''}
+     WHERE ${listedSql(deps)}${where.sql} GROUP BY v.url_key${havingSql(where.having, bound ? WITHIN_UP_TO : '')}
      ORDER BY max(v.checked_at) DESC, v.url_key DESC LIMIT ?`,
-    [...where.params, ...(bound ? [bound.lastJobId, bound.at] : []), UNVERIFIED_ALL_BATCH + tried.size],
+    [...where.params, ...where.havingParams, ...(bound ? [bound.lastJobId, bound.at] : []), UNVERIFIED_ALL_BATCH + tried.size], // v39 REASON: havingParams
   );
   return rows.map((row) => Number(row.job_id)).filter((id) => !tried.has(id)).slice(0, UNVERIFIED_ALL_BATCH);
 }
@@ -179,8 +183,8 @@ export async function allUnverified(
   }
   const where = unverifiedFilterSql(filter);
   const remaining = await deps.db.all<{ job_id: number }>(
-    `SELECT min(v.job_id) AS job_id FROM job_verifications v JOIN jobs j ON j.id = v.job_id WHERE ${listedSql(deps)}${where.sql} GROUP BY v.url_key${bound ? ` HAVING ${WITHIN_UP_TO}` : ''}`,
-    [...where.params, ...(bound ? [bound.lastJobId, bound.at] : [])],
+    `SELECT min(v.job_id) AS job_id FROM job_verifications v JOIN jobs j ON j.id = v.job_id WHERE ${listedSql(deps)}${where.sql} GROUP BY v.url_key${havingSql(where.having, bound ? WITHIN_UP_TO : '')}`,
+    [...where.params, ...where.havingParams, ...(bound ? [bound.lastJobId, bound.at] : [])], // v39 REASON: havingParams
   );
   const left = remaining.filter((row) => !tried.has(Number(row.job_id))).length;
   return { action, done, skipped, left, message: sentence(action, done, skipped, left, hourUsed), items: [] };

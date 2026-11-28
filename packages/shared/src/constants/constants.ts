@@ -3280,6 +3280,37 @@ export const CONSTANTS = {
     help: "A board is forgotten after missing this many of the site's job links in a row whose pages no longer name it (never one its own runs name).",
   },
   // end v381 EMBED
+  // v39 WORK (SP v39 PLAN W3): a Workable job search company's run reads its jobs a page at a time (20 jobs a page, one
+  // request each): at most this many pages a run; a list it did not read whole closes nothing by absence.
+  WORKABLE_JOBS_PAGES_PER_RUN: {
+    kind: 'int', default: 10, adminEditable: true, public: false, group: 'jobs', min: 1, max: 100,
+    label: 'Workable job search pages read per run',
+    help: "Pages of a company's jobs one run of a Workable job search source reads (20 jobs a page, one request each).",
+  },
+  // end v39 WORK
+  // v39 ATS (SP v39 PLAN "P"): a CareerPlug or JazzHR run reads its board's list, then each job's own page for its full
+  // text (CareerPlug's list gives plain text only; JazzHR's none): new jobs first, then those not read for
+  // BOARD_PAGE_RECHECK_DAYS, at most this many a run (one request each, on the platform's lane); the rest wait.
+  CAREERPLUG_READS_PER_RUN: {
+    kind: 'int', default: 100, adminEditable: true, public: false, group: 'jobs', min: 1, max: 2000,
+    label: 'CareerPlug job pages read per run',
+    help: "Job pages one run of a CareerPlug source reads in full (one request each, on CareerPlug's lane); the rest wait.",
+  },
+  JAZZHR_READS_PER_RUN: {
+    kind: 'int', default: 100, adminEditable: true, public: false, group: 'jobs', min: 1, max: 2000,
+    label: 'JazzHR job pages read per run',
+    help: "Job pages one run of a JazzHR source reads in full (one request each, on JazzHR's lane); the rest wait.",
+  },
+  // end v39 ATS
+  // v39 BULL (SP v39 PLAN P "Bullhorn OSCP"): a Bullhorn portal's run reads its open jobs a page at a time (30 a page,
+  // each with its text, from Bullhorn's REST host on its lane), at most this many a run; a longer list is read in part
+  // and closes nothing by its absence.
+  BULLHORN_JOBS_PER_RUN: {
+    kind: 'int', default: 600, adminEditable: true, public: false, group: 'jobs', min: 30, max: 5000,
+    label: 'Bullhorn jobs per run',
+    help: "The most open jobs one run of a Bullhorn portal reads (30 a request); a longer list is read in part and closes nothing.",
+  },
+  // end v39 BULL
 } as const satisfies Record<string, AnyConstantSpec>;
 
 export type Constants = typeof CONSTANTS;

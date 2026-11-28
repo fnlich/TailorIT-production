@@ -7,6 +7,10 @@ import {
   type UnverifiedLink,
   type UnverifiedFrom,
   type UnverifiedLinksResponse,
+  type UnverifiedBadgeCount, // v39 REASON
+  type VerifyBadgeKey, // v39 REASON
+  VERIFY_BADGE_KEYS, // v39 REASON
+  verifyBadgeSql, // v39 REASON
 } from '@tailorit/shared';
 import { constantsOf } from '../../../core/constants/service';
 import type { AppDeps } from '../../../core/context';
@@ -47,6 +51,11 @@ export interface UnverifiedNote {
    */
   addedBy?: string | null;
   grantId?: string | null;
+  /**
+   * v39 FIX-P (SP v39 FIXES-39 D4; migration 0075): the read's platform answered that the link's board does not exist
+   * (LinkRead's `noBoard`, with `no_posting`): Couldn't verify says "No such board". Each note says it from its own read.
+   */
+  noBoard?: boolean;
 }
 
 /** v33 SHARE-6: a note's adder, as the link's notices read it (ownJobsOfLink, the approval's row). */
@@ -74,13 +83,14 @@ export async function noteUnverified(db: DbQueries, note: UnverifiedNote, at: st
   const grantId = addedBy !== null ? (note.grantId ?? null) : null;
   await db.run(
     `INSERT INTO job_verifications(job_id, user_id, url, url_key, host, origin, reason, checked_at, attempts, created_at,
-       added_by, grant_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+       added_by, grant_id, no_board)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
      ON CONFLICT (job_id) DO UPDATE SET reason = excluded.reason, checked_at = excluded.checked_at,
        attempts = job_verifications.attempts + 1,
        added_by = CASE WHEN ? THEN excluded.added_by ELSE job_verifications.added_by END,
-       grant_id = CASE WHEN ? THEN excluded.grant_id ELSE job_verifications.grant_id END`,
-    [note.jobId, note.userId, url, key, host, note.origin, note.reason, at, at, addedBy, grantId, named, named],
+       grant_id = CASE WHEN ? THEN excluded.grant_id ELSE job_verifications.grant_id END,
+       no_board = excluded.no_board`, // v39 FIX-P (D4): no_board
+    [note.jobId, note.userId, url, key, host, note.origin, note.reason, at, at, addedBy, grantId, note.noBoard === true && note.reason === 'no_posting', named, named],
   );
 }
 
@@ -279,6 +289,8 @@ export interface UnverifiedFilter {
   from?: UnverifiedFrom;
   importId?: number;
   runId?: number;
+  /** v39 REASON: the Reason filter (one badge: a link's latest reason on its site, LINK_BADGE). */
+  badge?: VerifyBadgeKey;
 }
 
 /** v35 IMPORT: a note `v` of an admin import's job (made from its row: no adder, origin `import`). */
@@ -295,8 +307,19 @@ export function listedSql(deps: Pick<AppDeps, 'db' | 'config' | 'log' | 'now' | 
   return constantsOf(deps).get('EXT_NEW_PAGE_JOBS_REVIEW') ? LISTED : `${LISTED} AND (${FROM_IMPORT_SQL})`;
 }
 
-/** v35 IMPORT: the filter's condition (after the LISTED condition) and its values. */
-export function unverifiedFilterSql(filter: UnverifiedFilter): { sql: string; params: Array<string | number> } {
+/**
+ * v39 REASON (SP v39 PLAN "R"): a link's badge (its notes `v`, grouped by url_key): its latest note's reason (the reason
+ * the list shows) on its host's site, as the shared verifyReasonBadge works it out (the same host patterns). v39 INT: and
+ * its address (a path board's link on a company's host: Bullhorn's portal is the platform's).
+ */
+// v39 FIX-P (D4): and its latest note's no_board ("No such board").
+export const LINK_BADGE = verifyBadgeSql('(array_agg(v.reason ORDER BY v.checked_at DESC))[1]', 'min(v.host)', 'min(v.url)', '(array_agg(v.no_board ORDER BY v.checked_at DESC))[1]');
+
+/**
+ * v35 IMPORT: the filter's condition (after the LISTED condition) and its values. v39 REASON: and the Reason filter's,
+ * a condition on the link (its notes grouped by url_key: `having`, with its values `havingParams`), '' without one.
+ */
+export function unverifiedFilterSql(filter: UnverifiedFilter): { sql: string; params: Array<string | number>; having: string; havingParams: string[] } {
   const parts: string[] = [];
   const params: Array<string | number> = [];
   if (filter.from === 'imports') parts.push(`(${FROM_IMPORT_SQL})`);
@@ -309,7 +332,40 @@ export function unverifiedFilterSql(filter: UnverifiedFilter): { sql: string; pa
     parts.push('EXISTS (SELECT 1 FROM job_import_rows ir JOIN job_imports ii ON ii.id = ir.import_id WHERE ir.job_id = v.job_id AND ii.run_id = ?)');
     params.push(filter.runId);
   }
-  return { sql: parts.length ? ` AND ${parts.join(' AND ')}` : '', params };
+  // v39 REASON: one badge (never anything but a known one: the route's zod enum, and this check for other callers).
+  const badge = filter.badge !== undefined && (VERIFY_BADGE_KEYS as readonly string[]).includes(filter.badge) ? filter.badge : null;
+  return {
+    sql: parts.length ? ` AND ${parts.join(' AND ')}` : '',
+    params,
+    having: badge ? `${LINK_BADGE.sql} = ?` : '',
+    havingParams: badge ? [...LINK_BADGE.params, badge] : [],
+  };
+}
+
+/** v39 REASON: the HAVING of a grouped query: the Reason filter's condition and the query's own, joined (or none). */
+export function havingSql(...conditions: string[]): string {
+  const parts = conditions.filter(Boolean);
+  return parts.length ? ` HAVING ${parts.join(' AND ')}` : '';
+}
+
+/**
+ * v39 REASON: each badge the filter's links have (its From filter: never its badge), with how many, in the Reason
+ * filter's order: the list's first page answers it (the filter's choices and counts).
+ */
+export async function unverifiedBadgeCounts(
+  deps: Pick<AppDeps, 'db' | 'config' | 'log' | 'now' | 'services'>,
+  filter: UnverifiedFilter = {},
+): Promise<UnverifiedBadgeCount[]> {
+  const where = unverifiedFilterSql({ ...filter, badge: undefined });
+  const rows = await deps.db.all<{ badge: string; n: number }>(
+    `SELECT x.badge, count(*)::int AS n FROM (
+       SELECT ${LINK_BADGE.sql} AS badge FROM job_verifications v JOIN jobs j ON j.id = v.job_id
+       WHERE ${listedSql(deps)}${where.sql} GROUP BY v.url_key) x
+     GROUP BY x.badge`,
+    [...LINK_BADGE.params, ...where.params],
+  );
+  const counts = new Map(rows.map((row) => [row.badge, Number(row.n)]));
+  return VERIFY_BADGE_KEYS.filter((badge) => (counts.get(badge) ?? 0) > 0).map((badge) => ({ badge, count: counts.get(badge)! }));
 }
 
 /**
@@ -321,9 +377,13 @@ export async function countUnverifiedLinks(
   filter: UnverifiedFilter = {}, // v35 IMPORT: the From filter
 ): Promise<{ count: number }> {
   const where = unverifiedFilterSql(filter);
+  // v39 REASON: with the Reason filter, a link's badge decides (its notes grouped).
   const row = await deps.db.one<{ n: number }>(
-    `SELECT count(DISTINCT v.url_key)::int AS n FROM job_verifications v JOIN jobs j ON j.id = v.job_id WHERE ${listedSql(deps)}${where.sql}`,
-    where.params,
+    where.having
+      ? `SELECT count(*)::int AS n FROM (SELECT v.url_key FROM job_verifications v JOIN jobs j ON j.id = v.job_id
+           WHERE ${listedSql(deps)}${where.sql} GROUP BY v.url_key${havingSql(where.having)}) x`
+      : `SELECT count(DISTINCT v.url_key)::int AS n FROM job_verifications v JOIN jobs j ON j.id = v.job_id WHERE ${listedSql(deps)}${where.sql}`,
+    [...where.params, ...where.havingParams],
   );
   return { count: Number(row?.n ?? 0) };
 }
@@ -369,6 +429,7 @@ interface ListRow {
   import_name: string | null; // v35 OPSWEB
   import_row: number | null; // v35 OPSWEB
   admin_edited: boolean; // v38 REVEDIT
+  no_board: boolean; // v39 FIX-P (D4)
 }
 
 /** A page cursor of the list: the last row's check time and link key. */
@@ -416,16 +477,17 @@ export async function listUnverifiedLinks(
        EXISTS (SELECT 1 FROM job_admin_edits ae WHERE ae.job_id = g.job_id) AS admin_edited FROM (
        SELECT min(v.job_id) AS job_id, v.url_key, min(v.url) AS url, min(v.host) AS host,
          (array_agg(v.reason ORDER BY v.checked_at DESC))[1] AS reason, max(v.checked_at) AS checked_at,
+         (array_agg(v.no_board ORDER BY v.checked_at DESC))[1] AS no_board, -- v39 FIX-P (D4)
          min(v.created_at) AS first_added_at, count(*)::int AS adders, sum(v.attempts)::int AS attempts,
          bool_or(${FROM_IMPORT_SQL}) AS from_import, bool_or(v.user_id IS NOT NULL) AS from_add
        FROM job_verifications v JOIN jobs j ON j.id = v.job_id
        WHERE ${listed}${where.sql}
        GROUP BY v.url_key
-       ${after ? 'HAVING (max(v.checked_at), v.url_key) < (CAST(? AS timestamptz), ?)' : ''}
+       ${havingSql(where.having, after ? '(max(v.checked_at), v.url_key) < (CAST(? AS timestamptz), ?)' : '')}
        ORDER BY max(v.checked_at) DESC, v.url_key DESC LIMIT ?) g
      LEFT JOIN jobs rj ON rj.id = g.job_id LEFT JOIN companies rc ON rc.id = rj.company_id
      ORDER BY g.checked_at DESC, g.url_key DESC`,
-    [...where.params, ...(after ? [after[0], after[1], limit + 1] : [limit + 1])],
+    [...where.params, ...where.havingParams, ...(after ? [after[0], after[1], limit + 1] : [limit + 1])], // v39 REASON: havingParams
   );
   const page = rows.slice(0, limit);
   const versions = await versionCounts(deps.db, page.map((row) => row.url_key));
@@ -452,6 +514,10 @@ export async function listUnverifiedLinks(
     importRow: row.import_row === null ? null : Number(row.import_row),
     // v38 REVEDIT (SP v38 PLAN.md E4): an admin edited the row's job.
     ...(row.admin_edited === true ? { adminEdited: true } : {}),
+    // v39 FIX-P (D4): its platform said the board does not exist ("No such board").
+    ...(row.no_board === true && row.reason === 'no_posting' ? { noBoard: true } : {}),
   }));
-  return { items, nextCursor: rows.length > limit ? cursorOf(page[page.length - 1]!) : null };
+  // v39 REASON: the first page answers the Reason filter's choices and counts (of the From filter).
+  const badges = after ? null : await unverifiedBadgeCounts(deps, query);
+  return { items, nextCursor: rows.length > limit ? cursorOf(page[page.length - 1]!) : null, ...(badges ? { badges } : {}) };
 }

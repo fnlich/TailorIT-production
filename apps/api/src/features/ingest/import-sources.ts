@@ -93,6 +93,12 @@ async function noteFind(t: DbQueries, runId: number | null, sourceId: number, cr
     [runId, sourceId, created, at],
   );
 }
+/**
+ * v39 FIX-W (SP v39 FIXES-39 D1): noteFind for an admin import's read that made (or adopted) its board's source itself
+ * (jobs/add/board-link.ts markFoundByLink: a source no later rememberImportBoard reaches, e.g. a Workable job search
+ * link's company, or the Workable account it switched to).
+ */
+export const noteImportFind = noteFind;
 
 /**
  * The board's source for an admin's import, in the caller's transaction (see the top): made switched off and marked

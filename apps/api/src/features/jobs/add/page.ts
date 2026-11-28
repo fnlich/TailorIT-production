@@ -19,10 +19,11 @@ import { readWaitsForAdmin, settleHeldAfterRead } from './held';
 import { dateImported } from './import-time'; // v36 IMPORTTIME
 import { linkRejected } from './verification';
 import { isWorkdayPageHost, pauseOfHold, type LinkRead, type ReadPause } from './verdict'; // v37 CLOSED (C1, C3, C4); v37 INT-A pauseOfHold
-import { readBoardLinkToSharedJob } from './board-link'; // v37 BOARDS
+import { readBoardLinkToSharedJob, type PersonLinkVia } from './board-link'; // v37 BOARDS; v39 FIX-W: PersonLinkVia
 import { termsRefusalOfLink } from '../../ingest/terms'; // v37 FIX-37B (E2)
 import { isBoardKindHost, neverReadPlatformOfHost } from '../../ingest/career/platforms'; // v38 FIX-C (M13, H2)
 import { readEmbeddedBoardLink } from './embedded-board'; // v381 EMBED
+import { pathBoardRefusal } from './path-board'; // v39 BULL
 
 // v31 LINK (D3, docs/design/v3.1/21-jobs-from-links.md §4): an added job's own page, read once by TailorIT for its
 // schema.org JobPosting, when no ATS API reads the posting. The read goes through the shared reader (core/seams
@@ -244,6 +245,11 @@ export interface PageReadOptions {
    * a board posting that names none (jobs/add/board-link.ts; a read kept for it is used then: kept-read.ts).
    */
   company?: string | null;
+  /**
+   * v39 FIX-W (SP v39 FIXES-39 D1): how a person's link came (the extension's add: `extension`; else a link in
+   * applications), the "Found by" of a board source its read makes (board-link.ts markFoundByLink). Not an import's.
+   */
+  foundVia?: PersonLinkVia;
 }
 
 /**
@@ -258,6 +264,10 @@ export async function readPageToSharedJob(deps: AppDeps, url: string, options: P
   // v37 BOARDS (SP v37 PLAN B4, I4): a BambooHR opening or an iCIMS posting is read as its board's run reads it (the
   // opening's detail JSON; the posting's ?in_iframe=1 page, which holds its JobPosting) and kept under the board's
   // source, made off: never as a career page (jobs/add/board-link.ts).
+  // v39 BULL (the path hook): a job link of a board kind recognised by its path on a company's own site (Bullhorn's
+  // portal, …/wp-content/plugins/bullhorn-oscp/#/jobs/<id>) is read by its board below, unless the site opted out.
+  const pathRefused = await pathBoardRefusal(deps, url);
+  if (pathRefused) return unreadable(pathRefused);
   const board = await readBoardLinkToSharedJob(deps, url, options);
   if (board) return board;
   // v38 FIX-C (REVIEW38-beh M13, H2; SP v38 FIXES-38 D3): a link on a host a board kind claims that its reader can't read

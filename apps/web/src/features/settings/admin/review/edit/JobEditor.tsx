@@ -9,6 +9,8 @@ import {
   type JobEditField,
   type JobEditValues,
 } from '@tailorit/shared/reviews';
+import type { JobVerifyReason } from '@tailorit/shared/jobs'; // v39 REASON
+import { isNeverReadLink } from '@tailorit/shared/sourcing'; // v39 FIX-P (D4)
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -26,6 +28,8 @@ import { usePublicConstants } from '@/lib/constants';
 import { RichTextEditor } from '@/features/tracker/RichTextEditor';
 import { fetchJobEditor, jobEditKey, readJobLink, restoreJobField, saveJobEdit } from './api';
 import { EditedBadge } from './EditedBadge';
+import { ReasonLine } from '../ReasonBadge'; // v39 REASON
+import { offersRead } from '../unverified'; // v39 FIX-P (D4)
 import {
   EDIT_COPY,
   EMPLOYMENT_OPTIONS,
@@ -58,6 +62,30 @@ import {
 export interface JobEditTarget {
   jobId: number;
   name: string;
+  /**
+   * v39 REASON: why TailorIT couldn't read its link (a Couldn't verify row's reason and link): the header's badge. v39
+   * FIX-P (D4): `noBoard`, the row's "No such board".
+   */
+  why?: { reason: JobVerifyReason; url: string; noBoard?: boolean };
+}
+
+/**
+ * v39 REASON: the reason the editor's header shows: the row's, until "Read this link" answers (its reason when it still
+ * can't read the link, none once it could), on the job's link.
+ */
+export function editorReason(target: Pick<JobEditTarget, 'why'>, read: Pick<AdminJobRead, 'reason'> | null, link: string | null): JobEditTarget['why'] | null {
+  if (read) return read.reason ? { reason: read.reason, url: link ?? target.why?.url ?? '' } : null;
+  return target.why ?? null;
+}
+
+/**
+ * v39 FIX-P (SP v39 FIXES-39 D4; REVIEW39-ux L3d): whether the editor offers "Read this link": never for a link of a kind
+ * TailorIT never reads, nor while the header's badge is one no read can change (the row offers no Retry read either), on
+ * the link it names. A changed link is still read when saved.
+ */
+export function editorOffersRead(why: JobEditTarget['why'] | null, link: string | null): boolean {
+  if (link && isNeverReadLink(link)) return false;
+  return !why || (link !== null && why.url !== link) || offersRead(why);
 }
 
 /** A button's 44 px touch target on a phone. */
@@ -248,18 +276,21 @@ function EditorContent({
       <Button variant="outline" className={TOUCH} onClick={onClose}>
         {EDIT_COPY.cancel}
       </Button>
-      <Button
-        variant="outline"
-        className={TOUCH}
-        icon={<ArrowsClockwiseIcon size={14} weight="bold" aria-hidden="true" />}
-        loading={busy === 'read'}
-        disabled={!data || busy !== null || data.visibility === 'closed'}
-        focusableWhenDisabled
-        onClick={() => void readNow()}
-        data-job-editor-read=""
-      >
-        {busy === 'read' ? EDIT_COPY.reading : EDIT_COPY.read}
-      </Button>
+      {/* v39 FIX-P (D4): no "Read this link" where the row offers no Retry read (editorOffersRead). */}
+      {editorOffersRead(data ? editorReason(target, read, data.values.link) : (target.why ?? null), data?.values.link ?? target.why?.url ?? null) && (
+        <Button
+          variant="outline"
+          className={TOUCH}
+          icon={<ArrowsClockwiseIcon size={14} weight="bold" aria-hidden="true" />}
+          loading={busy === 'read'}
+          disabled={!data || busy !== null || data.visibility === 'closed'}
+          focusableWhenDisabled
+          onClick={() => void readNow()}
+          data-job-editor-read=""
+        >
+          {busy === 'read' ? EDIT_COPY.reading : EDIT_COPY.read}
+        </Button>
+      )}
       <Button
         type="submit"
         form={formId}
@@ -317,6 +348,7 @@ function EditorContent({
         >
           <EditorNotices
             editor={data}
+            why={editorReason(target, read, data.values.link)} // v39 REASON
             stale={stale}
             duplicate={duplicate}
             read={read}
@@ -345,12 +377,15 @@ function focusFirstProblem(form: HTMLFormElement | null) {
 /** The editor's state lines: who sees the job, which fields an admin edited, and what Save or Read came to. */
 function EditorNotices({
   editor,
+  why = null,
   stale,
   duplicate,
   read,
   onOpenDuplicate,
 }: {
   editor: AdminJobEditor;
+  /** v39 REASON: why TailorIT couldn't read the job's link (a Couldn't verify row's), drawn first as a badge. */
+  why?: JobEditTarget['why'] | null;
   stale: JobEditField[] | null;
   duplicate: JobEditDuplicate | null;
   read: AdminJobRead | null;
@@ -363,6 +398,7 @@ function EditorNotices({
       <p className="text-[13px] leading-5 text-muted-foreground" data-job-editor-visibility={editor.visibility}>
         {VISIBILITY_TEXT[editor.visibility]}
       </p>
+      {why && <ReasonLine reason={why.reason} url={why.url} noBoard={why.noBoard === true} />}
       {edited && (
         <p className="flex flex-wrap items-center gap-2 text-[13px] leading-5 text-foreground" data-job-editor-edited="">
           <EditedBadge />

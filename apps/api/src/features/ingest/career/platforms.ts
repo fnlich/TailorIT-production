@@ -84,6 +84,11 @@ export const NEVER_READ_BOARD_KINDS = {
   successfactors: 'robots',
   phenom: 'bot_check',
   jobdiva: 'bot_check',
+  // v39 ATS (SP v39 PLAN "P"): robots.txt disallows Dover's job data (/api/), every page of a ClearCompany site and every
+  // page of UKG Ready's entertimeonline.com hosts.
+  dover: 'robots',
+  clearcompany: 'robots',
+  ukgready: 'robots',
 } as const satisfies Readonly<Record<string, 'robots' | 'bot_check' | 'needs_login'>>;
 
 /** A platform TailorIT never reads: its kind, its name and the can't-read reason its links answer. */
@@ -125,6 +130,14 @@ export function careerSiteRefusalOfHost(host: string): string | null {
 export const NEVER_READ_CAREER_SITE_NOTE =
   "2026-11-26: TailorIT doesn't read this platform (robots.txt or a bot check guards every page), so this career site was turned off and can't be turned on.";
 // end v38 FIX-C
+
+/**
+ * v39 ATS: the dated note migration 0073 records on a career site it turned off on a host of a platform v3.9 never reads
+ * (Dover's jobs.dover.com, a ClearCompany site, UKG Ready's entertimeonline.com hosts): 0073_ats_v39_boards.sql writes
+ * these words.
+ */
+export const NEVER_READ_CAREER_SITE_NOTE_V39 =
+  "2026-11-27: TailorIT doesn't read this platform (its robots.txt asks robots not to read its job pages or data), so this career site was turned off and can't be turned on.";
 
 // v37 BOARDS ---------------------------------------------------------------------------------------------- iCIMS
 

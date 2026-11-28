@@ -244,7 +244,7 @@ export async function readJobLink(deps: AppDeps, jobId: number, admin: { id: str
       } else {
         if (row.note_url !== null && !read.pause) {
           const note = await deps.db.one<{ user_id: string | null; origin: JobAddOrigin }>('SELECT user_id, origin FROM job_verifications WHERE job_id = ?', [jobId]);
-          if (note) await noteUnverified(deps.db, { jobId, userId: note.user_id, url, origin: note.origin, reason: read.reason }, at);
+          if (note) await noteUnverified(deps.db, { jobId, userId: note.user_id, url, origin: note.origin, reason: read.reason, noBoard: read.noBoard === true }, at); // v39 FIX-P (D4)
         }
         result = { outcome: unreadOutcome(read.reason, Boolean(read.pause)), reason: read.reason, jobId };
       }

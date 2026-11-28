@@ -146,7 +146,7 @@ export function selectAllWords(count: number): { select: string; deselect: strin
  * filter.
  */
 export function selectAllTip(lane: AllLane | 'unverified'): string {
-  if (lane === 'unverified') return 'Every link the From filter matches, loaded or not';
+  if (lane === 'unverified') return 'Every link the From and Reason filters match, loaded or not'; // v39 REASON: and Reason
   const things = lane === 'new_job' ? 'new job' : lane === 'closed' ? 'closed link' : 'open flag';
   return `Every ${things} the filter and search match, loaded or not`;
 }

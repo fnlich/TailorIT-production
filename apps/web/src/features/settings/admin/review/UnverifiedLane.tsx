@@ -1,10 +1,9 @@
 'use client';
 
 import type { UnverifiedLink, UnverifiedVersion } from '@tailorit/shared/jobs';
-import { isNeverRead } from '@/features/jobs/verification/copy'; // v38 FIX-APP (ux L3)
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react'; // v39 REASON: useId
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
@@ -28,9 +27,16 @@ import { LOADED_ROWS_NOTE, selectAllTip, selectAllWords } from './all'; // v37 R
 import { UNVERIFIED_WAYS, fetchRecentImports, fromOptions, unverifiedFilterOf, unverifiedFromValue } from './from'; // v35 OPSWEB
 import { AccentBar, EditJobButton, RowActions, TOUCH } from './ReviewRows'; // v38 REVEDIT: EditJobButton
 import { EditedBadge } from './edit/EditedBadge'; // v38 REVEDIT
+import { ReasonBadge, ReasonLine } from './ReasonBadge'; // v39 REASON
 import {
+  ALL_UNVERIFIED, // v39 REASON
   LIST_OFF_NOTE, // v37 FIX-REV (M2)
   PAGE_READS_OFF,
+  REASON_FILTER, // v39 REASON
+  badgeOfValue, // v39 REASON
+  filteredEmptyText, // v39 REASON
+  reasonOptions, // v39 REASON
+  unverifiedFiltered, // v39 REASON
   UNVERIFIED_BAR_WORDS, // v37 FIX-REV (L3)
   approveOutcomeText,
   approveText,
@@ -47,6 +53,7 @@ import {
   retryOutcomeText,
   retryUnverified,
   rowOriginText,
+  rowOffersRetry, // v39 FIX-P (D4)
   rowReasonText,
   runUnverifiedAll,
   runUnverifiedBulk,
@@ -89,6 +96,10 @@ import { ALL_STOP_WORDS } from './AllDialog'; // v37 FIX-REV (L6)
 // action on Cancel (M1) and its "all" can be stopped after a turn (L6); the bar says Approve / Reject / Cancel as the
 // other lanes' (L3); "Select all N"'s tip is a "?" and names the From filter (L4); unticking a row under "Select all N"
 // says the selection is the rows loaded so far (L5); Try again at the list's end keeps focus (L2).
+// v39 REASON (SP v39 PLAN "R"): each row says why TailorIT couldn't read the link as a badge beside its host
+// ("Career site", "Dover · Blocks robots"; its sentence stays under the link), and a Reason filter beside From offers
+// each badge the From filter's links have, with counts (the list's first page answers them): the list, its count, the
+// header's "2 of 7", "Select all N" and the bar's Approve / Reject all work within it, on the server.
 
 /** A bulk action asked for: the chosen rows, or every row the filter matches. */
 type BulkAsk = { scope: 'selected' | 'all'; action: 'approve' | 'reject' };
@@ -146,6 +157,8 @@ export function UnverifiedLane({
     refetchInterval: busy.size > 0 || rejecting || approving || asking ? false : REVIEW_POLL_MS,
   });
   const rows = useMemo(() => list.data?.pages.flatMap((page) => page.items) ?? [], [list.data]);
+  // v39 REASON: the Reason filter's choices, from the first page's counts (of the From filter).
+  const badgeCounts = list.data?.pages[0]?.badges;
   // v37 REVIEW (R1): the next page as the list's end (or keyboard focus) comes near.
   const more = {
     hasNextPage: Boolean(list.hasNextPage),
@@ -164,8 +177,8 @@ export function UnverifiedLane({
     staleTime: 0,
     gcTime: 0,
   });
-  // v35 FIX-WEB (L5): while a From filter is on, its count (the header says "2 of 7").
-  const isFiltered = filter.from !== 'all' || filter.runId !== null;
+  // v35 FIX-WEB (L5): while a From filter is on, its count (the header says "2 of 7"). v39 REASON: or a Reason filter.
+  const isFiltered = unverifiedFiltered(filter);
   const filterCount = useQuery({
     queryKey: [...reviewKeys.unverifiedCount, 'filter', unverifiedFilterQuery(filter)],
     queryFn: ({ signal }) => fetchUnverifiedCount(signal, filter),
@@ -352,7 +365,7 @@ export function UnverifiedLane({
 
   const empty = unverifiedEmptyText(listOn);
   const selectWords = selectAllWords(matching ?? rows.length);
-  const filtered = filter.from !== 'all' || filter.runId !== null;
+  const filtered = isFiltered; // v39 REASON: a Reason filter too
   let body;
   if (list.isError && !list.data) {
     body = (
@@ -390,10 +403,10 @@ export function UnverifiedLane({
       filtered && listOn !== false ? (
         <EmptyState
           icon={<ShieldCheckIcon size={22} />}
-          title="No link matches"
-          description="Nothing from there waits here."
+          title={filteredEmptyText(filter).title}
+          description={filteredEmptyText(filter).description}
           action={
-            <Button variant="outline" size="sm" onClick={() => changeFilter({ from: 'all', runId: null })}>
+            <Button variant="outline" size="sm" onClick={() => changeFilter(ALL_UNVERIFIED)}>
               Show every link
             </Button>
           }
@@ -515,7 +528,7 @@ export function UnverifiedLane({
         <div className="flex flex-wrap items-center gap-2" data-unverified-tools="">
           {/* v35 FIX-WEB (L6): a visible "From" beside the select (its name says "from" too). */}
           <span className="flex w-full min-w-0 items-center gap-2 sm:w-auto" data-unverified-from="">
-            <span aria-hidden="true" className="shrink-0 text-[13px] leading-5 font-medium text-muted-foreground">
+            <span aria-hidden="true" className="shrink-0 text-[13px] leading-5 font-medium text-muted-foreground max-sm:w-14">
               From
             </span>
             <Select
@@ -523,9 +536,25 @@ export function UnverifiedLane({
               size="sm"
               className="min-w-0 flex-1 sm:w-64 sm:flex-none max-sm:h-11"
               value={unverifiedFromValue(filter)}
-              onValueChange={(value) => changeFilter(unverifiedFilterOf(value))}
+              onValueChange={(value) => changeFilter({ ...unverifiedFilterOf(value), badge: filter.badge ?? null })}
               options={fromOptions(UNVERIFIED_WAYS, imports.data?.items ?? [], filter.runId)}
             />
+          </span>
+          {/* v39 REASON: the Reason filter (each badge the From filter's links have, with counts); its "?" says what the
+              badges are. */}
+          <span className="flex w-full min-w-0 items-center gap-2 sm:w-auto" data-unverified-reason-filter="">
+            <span aria-hidden="true" className="shrink-0 text-[13px] leading-5 font-medium text-muted-foreground max-sm:w-14">
+              {REASON_FILTER.label}
+            </span>
+            <Select
+              aria-label={REASON_FILTER.name}
+              size="sm"
+              className="min-w-0 flex-1 sm:w-56 sm:flex-none max-sm:h-11"
+              value={filter.badge ?? 'all'}
+              onValueChange={(value) => changeFilter({ ...filter, badge: badgeOfValue(value) })}
+              options={reasonOptions(badgeCounts, filter.badge)}
+            />
+            <HelpTip label={REASON_FILTER.label}>{REASON_FILTER.tip}</HelpTip>
           </span>
           {/* v37 REVIEW (R3): every link the From filter matches, loaded or not; the bar's Approve / Reject act on them. */}
           {rows.length > 0 && !allMode && (
@@ -661,6 +690,10 @@ export function UnverifiedLane({
           if (approving) await approve(approving);
         }}
       >
+        {/* v39 REASON: why TailorIT couldn't read it, as the row says it. */}
+        {approving && (
+          <ReasonLine reason={approving.reason} url={approving.url} noBoard={approving.noBoard === true} className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-5" />
+        )}
         {/* v32 FIX-API (SB-1): what is published, in full (and which version, when the adders' differ). */}
         {approving && <ApproveVersions row={approving} onPick={onPick} />}
       </ConfirmDialog>
@@ -702,6 +735,7 @@ export function UnverifiedRow({
   const captured = capturedLine(row);
   const versions = versionsText(row);
   const reason = rowReasonText(row);
+  const reasonId = useId(); // v39 REASON: the badge's description (its sentence, when the row draws one)
   const origin = rowOriginText(row); // v35 OPSWEB
   const [rowRef, rowFocus] = useRowFocus<HTMLLIElement>(`${row.jobId}:${row.attempts}`);
   return (
@@ -720,7 +754,11 @@ export function UnverifiedRow({
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-2 @2xl/pane:flex-row @2xl/pane:items-start @2xl/pane:gap-3">
         <div className="min-w-0 flex-1" data-review-text="">
-          <p className="text-sm leading-5 font-semibold break-words text-foreground">{row.host}</p>
+          {/* v39 REASON: why TailorIT couldn't read it, as a badge beside the host (what an admin reads first). */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="min-w-0 text-sm leading-5 font-semibold break-words text-foreground">{row.host}</p>
+            <ReasonBadge reason={row.reason} url={row.url} noBoard={row.noBoard === true} {...(reason ? { describedBy: reasonId } : {})} />
+          </div>
           {origin && (
             <p className="text-[13px] leading-5 break-words text-muted-foreground" data-unverified-origin={row.from}>
               {origin}
@@ -758,7 +796,7 @@ export function UnverifiedRow({
             <span className="sr-only"> (opens in a new tab)</span>
           </a>
           {reason && (
-            <p className="text-[13px] leading-5 text-foreground" data-unverified-reason="">
+            <p id={reasonId} className="text-[13px] leading-5 text-foreground" data-unverified-reason="">
               {reason}
             </p>
           )}
@@ -788,8 +826,10 @@ export function UnverifiedRow({
               Approve
             </Button>
           )}
-          {/* v38 FIX-APP (REVIEW38-ux L3): no Retry read for a site TailorIT never reads (it answers the same). */}
-          {!isNeverRead(row.reason, row.url) && (
+          {/* v38 FIX-APP (REVIEW38-ux L3): no Retry read for a site TailorIT never reads (it answers the same). v39 FIX-P
+              (D4): nor for any badge no read can change (Unsupported site, Blocks robots, Bot check, Login needed, No such
+              board): the row's badge, its line and its buttons say the same. */}
+          {rowOffersRetry(row) && (
             <Button
               size="sm"
               variant="outline"
@@ -815,6 +855,8 @@ export function UnverifiedRow({
             aria-label={`Reject: ${name}`}
             aria-haspopup="dialog"
             onClick={onReject}
+            // v39 FIX-P (D4): a row with no Approve and no Retry read ("No such board") leads with Reject.
+            {...(!onApprove && !rowOffersRetry(row) ? ROW_ACTION : {})}
           >
             Reject
           </Button>

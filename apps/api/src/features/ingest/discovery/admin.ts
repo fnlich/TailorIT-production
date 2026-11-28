@@ -137,6 +137,7 @@ export async function candidateFunnel(deps: AppDeps): Promise<CandidateFunnel> {
       query: Math.min(crawl.query, COMMON_CRAWL_QUERIES.length),
       queries: COMMON_CRAWL_QUERIES.length,
       finishedAt: crawl.finishedAt,
+      robotsRefusedAt: crawl.robots?.refusedAt ?? null, // v39 INT (C1)
     },
   };
 }

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { MessageKey } from '../constants/constants';
 import { IsoDateTime } from '../core/list';
+import { VERIFY_BADGE_KEYS } from './reason-badge'; // v39 REASON
 
 // v31 LINK: adding a job by its link (docs/design/v3.1/21-jobs-from-links.md). Every add path (the web's Add job, a
 // tracker entry with a link, the MCP tool, an admin's add, an import, the extension) runs one pipeline on the server,
@@ -293,6 +294,11 @@ export const UnverifiedLinkSchema = z.object({
   importRow: z.number().int().positive().nullable().optional(),
   /** v38 REVEDIT (SP v38 PLAN.md E4): an admin edited the row's job (Admin › Review › Edit job). */
   adminEdited: z.boolean().optional(),
+  /**
+   * v39 FIX-P (SP v39 FIXES-39 D4): the link's platform answered that its board does not exist (a `no_posting` note):
+   * "No such board", whose next step is Reject (no Retry read, no Approve).
+   */
+  noBoard: z.boolean().optional(),
 });
 export type UnverifiedLink = z.infer<typeof UnverifiedLinkSchema>;
 
@@ -359,6 +365,8 @@ export const UnverifiedListQuerySchema = z.object({
   from: z.enum(UNVERIFIED_FROM).optional(),
   importId: z.coerce.number().int().positive().optional(),
   runId: z.coerce.number().int().positive().optional(),
+  /** v39 REASON: the Reason filter, one badge (reason-badge.ts VERIFY_BADGES: a row's latest reason on its link's site). */
+  badge: z.enum(VERIFY_BADGE_KEYS).optional(),
 });
 export type UnverifiedListQuery = z.infer<typeof UnverifiedListQuerySchema>;
 
@@ -382,6 +390,7 @@ export const UnverifiedAllBodySchema = z.object({
   from: z.enum(UNVERIFIED_FROM).optional(),
   importId: z.number().int().positive().optional(),
   runId: z.number().int().positive().optional(),
+  badge: z.enum(VERIFY_BADGE_KEYS).optional(), // v39 REASON: the Reason filter
   /** v35 FIX-STORE (S6): the count's `upTo` (absent: every row the filter matches, as before). */
   upTo: z.string().max(40).optional(),
 });
@@ -415,9 +424,18 @@ export const UnverifiedBulkResultSchema = z.object({
 });
 export type UnverifiedBulkResult = z.infer<typeof UnverifiedBulkResultSchema>;
 
+/** v39 REASON: one badge of the Reason filter and how many links the From filter holds with it. */
+export const UnverifiedBadgeCountSchema = z.object({ badge: z.enum(VERIFY_BADGE_KEYS), count: z.number().int().positive() });
+export type UnverifiedBadgeCount = z.infer<typeof UnverifiedBadgeCountSchema>;
+
 export const UnverifiedLinksResponseSchema = z.object({
   items: z.array(UnverifiedLinkSchema),
   nextCursor: z.string().nullable(),
+  /**
+   * v39 REASON: on the first page (no cursor), each badge the From filter's links have and their count, in the Reason
+   * filter's order (whatever badge the list itself is filtered by). Absent on later pages.
+   */
+  badges: z.array(UnverifiedBadgeCountSchema).optional(),
 });
 export type UnverifiedLinksResponse = z.infer<typeof UnverifiedLinksResponseSchema>;
 

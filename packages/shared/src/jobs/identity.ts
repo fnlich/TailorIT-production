@@ -3,7 +3,7 @@
 // v31 LINK: a link's noise (tracking marks, `source`/`src`, a job board's name as a value, the keep-only boards) is
 // canonical.ts' one list (isLinkNoise), shared with canonicalJobUrl.
 import { canonicalJobUrl, canonicalPath, keptLinkParameters, linkQueryOf } from './canonical';
-import { hostHasCleanLinks } from '../sourcing/boards/index'; // v38 FRAME (A2)
+import { boardKeyLink, hostHasCleanLinks, pathHasCleanLinks } from '../sourcing/boards/index'; // v38 FRAME (A2); v39 BULL: pathHasCleanLinks; v39 GH: boardKeyLink
 
 interface UrlLike {
   protocol: string;
@@ -27,10 +27,34 @@ const runtime = globalThis as unknown as {
 const JOBDIVA_HOST = /^www\d{0,2}\.jobdiva\.com$/;
 const JOBDIVA_ROUTE = /^#\/jobs\/(\d{1,12})(?:\/\d{1,12})?\/?(?:\?.*)?$/;
 
-/** The job a JobDiva portal address names in its fragment, or null for any other address. */
+/**
+ * v39 BULL: Bullhorn's career portal on a company's own site (sourcing/boards/bullhorn.ts):
+ * <site>/<folders>/wp-content/plugins/bullhorn-oscp/#/jobs/<id>, on any host, its job only in the fragment's route.
+ */
+const BULLHORN_PATH = /\/wp-content\/plugins\/bullhorn-oscp\/?$/i;
+const BULLHORN_ROUTE = /^#\/jobs\/([1-9]\d{0,11})(?:\/[A-Za-z-]{1,20})?\/?(?:\?.*)?$/;
+
+/** The job a JobDiva portal address (or, v39 BULL, a Bullhorn portal address) names in its fragment, or null. */
 function fragmentJob(url: UrlLike): string | null {
+  if (BULLHORN_PATH.test(url.pathname)) return BULLHORN_ROUTE.exec(url.hash)?.[1] ?? null; // v39 BULL
   if (!JOBDIVA_HOST.test(url.hostname) || (url.pathname !== '/portal/' && url.pathname !== '/portal')) return null;
   return JOBDIVA_ROUTE.exec(url.hash)?.[1] ?? null;
+}
+
+/**
+ * v39 BULL: whether linkKey keeps the job a link's fragment names (a JobDiva or a Bullhorn portal's job route), so the
+ * link's key names that job alone (the API's lookup reads such a page's own key; any other fragment page's bare address
+ * names no posting).
+ */
+export function linkKeyNamesFragmentJob(link: unknown): boolean {
+  const key = linkKey(link);
+  if (!key || typeof link !== 'string' || !runtime.URL) return false;
+  try {
+    const canonical = canonicalJobUrl(link);
+    return canonical !== null && fragmentJob(new runtime.URL(canonical)) !== null;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -58,8 +82,11 @@ export function linkKey(link: unknown): string | null {
   let host = url.hostname.toLowerCase().replace(/\.+$/, '');
   // v38 FRAME (SP v38 PLAN A2): on a board platform that cleans its links, the key is its clean link's (canonicalJobUrl
   // applies its cleanLink), so two spellings of one posting are one key.
-  if (hostHasCleanLinks(host)) {
-    const clean = canonicalJobUrl(trimmed);
+  // v39 BULL: or a link whose path is a path board's (Bullhorn's portal: its clean link keeps the trailing slash).
+  // v39 GH (SP v39 PLAN G6): keyed by the address its platform keys a clean link by (Greenhouse's embed form: its board page).
+  if (hostHasCleanLinks(host) || pathHasCleanLinks(trimmed)) {
+    const canonical = canonicalJobUrl(trimmed);
+    const clean = canonical ? boardKeyLink(canonical) : null;
     if (clean && clean !== trimmed) {
       try {
         url = new runtime.URL(clean);

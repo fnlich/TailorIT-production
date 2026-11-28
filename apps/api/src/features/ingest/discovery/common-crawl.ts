@@ -1,6 +1,7 @@
 import { nowIso, type AppDeps } from '../../../core/context';
 import { assertNewReadAllowed } from '../../../core/http/identity';
 import type { IngestHttp } from '../http';
+import { RobotsRefusal } from '../robots'; // v39 INT (C1)
 import { requireIngest } from '../service';
 import { boardOfUrl, type FoundBoard } from './boards';
 import { offerToDiscovery } from './offer';
@@ -21,6 +22,12 @@ import { lockState, readState, writeState } from './state';
 //
 // A NEW kind of outside read: it runs only once BOT_USER_AGENT is set (assertNewReadAllowed 'common_crawl') and reads
 // with that identity (the ingest service's botHttp), and only while INGEST_ENABLED.
+//
+// v39 INT (SP v39 PLAN C1; the owner's v3.8.1 log): index.commoncrawl.org's robots.txt allows a few fixed files
+// (collinfo.json) and disallows every CDX query. Its refusal is no error: the state records it (`robots`: when, and the
+// path refused), the pass is idle ('robots') and asks again only COMMON_CRAWL_ROBOTS_RECHECK_MS later, with one info line
+// the first time; Admin › Candidates says so. Any other failure writes passAt too, so a failing pass runs at most every
+// COMMON_CRAWL_PASS_EVERY_MS (it was every tick: passAt was written only by a pass that moved on).
 
 /** Common Crawl's index server. */
 export const COMMON_CRAWL_INDEX = 'https://index.commoncrawl.org';
@@ -34,6 +41,11 @@ export const COMMON_CRAWL_PAGES_PER_PASS = 3;
 export const COMMON_CRAWL_PASS_EVERY_MS = 5 * 60_000;
 /** How often a finished crawl's index list is read again for a newer crawl. */
 export const COMMON_CRAWL_RECHECK_MS = 7 * 86_400_000;
+/** v39 INT (C1): how long a refusal by the index's robots.txt keeps the search off before it is asked again. */
+export const COMMON_CRAWL_ROBOTS_RECHECK_MS = 7 * 86_400_000;
+/** v39 INT (C1): the line logged when the index's robots.txt first refuses its queries. */
+export const COMMON_CRAWL_ROBOTS_LINE =
+  "[discovery] Common Crawl's index doesn't allow automated queries (robots.txt), so this search is off; TailorIT checks again weekly";
 /** The largest index page read (a page of the CDX API holds some thousands of lines). */
 const PAGE_MAX_BYTES = 32 * 1024 * 1024;
 
@@ -80,9 +92,25 @@ export interface CrawlState {
   listedAt: string | null;
   passAt: string | null;
   finishedAt: string | null;
+  /**
+   * v39 INT (C1): the index's robots.txt refused its queries: when, and the path refused; the search is off until
+   * COMMON_CRAWL_ROBOTS_RECHECK_MS after. Null: not refused (or allowed again since).
+   */
+  robots: { refusedAt: string; path: string } | null;
 }
 
-export const NO_CRAWL: CrawlState = { crawl: null, cdx: null, query: 0, page: 0, pages: null, done: true, listedAt: null, passAt: null, finishedAt: null };
+export const NO_CRAWL: CrawlState = {
+  crawl: null,
+  cdx: null,
+  query: 0,
+  page: 0,
+  pages: null,
+  done: true,
+  listedAt: null,
+  passAt: null,
+  finishedAt: null,
+  robots: null, // v39 INT (C1)
+};
 
 /** What a pass did. */
 export interface CrawlPass {
@@ -92,8 +120,8 @@ export interface CrawlPass {
   urls: number;
   offered: number;
   added: number;
-  /** Why it read nothing: too soon after the last pass, nothing new to read. */
-  idle?: 'too_soon' | 'up_to_date';
+  /** Why it read nothing: too soon after the last pass, nothing new to read; v39 INT (C1): the index's robots.txt refuses. */
+  idle?: 'too_soon' | 'up_to_date' | 'robots';
 }
 
 const sameStep = (a: CrawlState, b: CrawlState) => a.crawl === b.crawl && a.query === b.query && a.page === b.page && a.done === b.done;
@@ -140,6 +168,10 @@ export function boardsOfIndexPage(text: string): { urls: number; boards: FoundBo
   return { urls, boards: [...boards.values()] };
 }
 
+/** v39 INT (C1): the words of a refused read of the index (robots.ts' refusal names what it refused). */
+const INDEX_LIST = 'this index list';
+const INDEX_QUERY = 'this index query';
+
 /** One Common Crawl pass (see the top). Throws NewReadRefusedError (nothing sent) while BOT_USER_AGENT is a placeholder. */
 export async function commonCrawlPass(deps: AppDeps, options: { http?: IngestHttp; signal?: AbortSignal; force?: boolean } = {}): Promise<CrawlPass> {
   const pass: CrawlPass = { requests: 0, pages: 0, urls: 0, offered: 0, added: 0 };
@@ -149,6 +181,25 @@ export async function commonCrawlPass(deps: AppDeps, options: { http?: IngestHtt
   const nowMs = () => deps.now().getTime();
   let state: CrawlState = { ...NO_CRAWL, ...((await readState<Partial<CrawlState>>(deps.db, COMMON_CRAWL_STATE)) ?? {}) };
   if (!options.force && state.passAt && nowMs() - Date.parse(state.passAt) < COMMON_CRAWL_PASS_EVERY_MS) return { ...pass, idle: 'too_soon' };
+  // v39 INT (C1): refused by the index's robots.txt: off until COMMON_CRAWL_ROBOTS_RECHECK_MS after, then asked again.
+  const refusedBefore = state.robots !== null;
+  if (state.robots) {
+    if (!options.force && nowMs() - Date.parse(state.robots.refusedAt) < COMMON_CRAWL_ROBOTS_RECHECK_MS) return { ...pass, idle: 'robots' };
+    state = { ...state, robots: null };
+  }
+  /** The address asked now (a refusal's path). */
+  let asking = null as string | null;
+
+  /** v39 INT (C1): a pass that failed or was refused: its time (and the refusal) written over whatever the state is now. */
+  const settle = async (robots: CrawlState['robots'] | undefined) =>
+    deps.db.tx(
+      async (t) => {
+        const at = nowIso(deps);
+        const current = await lockState<CrawlState>(t, COMMON_CRAWL_STATE, NO_CRAWL, at);
+        await writeState(t, COMMON_CRAWL_STATE, { ...NO_CRAWL, ...current, ...(robots !== undefined ? { robots } : {}), passAt: at }, at);
+      },
+      { label: 'discovery common crawl' },
+    );
 
   /** Moves the progress from `from` to `to` (with this page's offers), unless another pass moved it meanwhile. */
   const advance = async (from: CrawlState, to: CrawlState, boards: readonly FoundBoard[]): Promise<boolean> =>
@@ -168,64 +219,86 @@ export async function commonCrawlPass(deps: AppDeps, options: { http?: IngestHtt
       { label: 'discovery common crawl' },
     );
 
-  if (state.done) {
-    if (!options.force && state.listedAt && nowMs() - Date.parse(state.listedAt) < COMMON_CRAWL_RECHECK_MS) {
-      await writeState(deps.db, COMMON_CRAWL_STATE, { ...state, passAt: nowIso(deps) }, nowIso(deps));
-      return { ...pass, idle: 'up_to_date' };
-    }
-    pass.requests += 1;
-    const list = await http.getJson(`${COMMON_CRAWL_INDEX}/collinfo.json`, { signal: options.signal });
-    const newest = Array.isArray(list.data) ? cdxOf(list.data[0]) : null;
-    const at = nowIso(deps);
-    const next: CrawlState =
-      newest && newest.id !== state.crawl
-        ? { ...NO_CRAWL, crawl: newest.id, cdx: newest.cdx, done: false, listedAt: at }
-        : { ...state, listedAt: at };
-    if (!(await advance(state, next, []))) return pass;
-    if (next.done) return { ...pass, idle: 'up_to_date' };
-    deps.log.info(`[discovery] Common Crawl: reading ${next.crawl}'s index for boards`);
-    state = next;
-  }
-
-  for (let read = 0; read < COMMON_CRAWL_PAGES_PER_PASS && !state.done && !options.signal?.aborted; read += 1) {
-    const query = COMMON_CRAWL_QUERIES[state.query];
-    if (!query || !state.cdx) {
-      const finished: CrawlState = { ...state, done: true, finishedAt: nowIso(deps) };
-      if (!(await advance(state, finished, []))) break;
-      state = finished;
-      break;
-    }
-    if (state.pages === null) {
+  /** The pass's reads (see the top). */
+  const readIndex = async (): Promise<CrawlPass> => {
+    if (state.done) {
+      if (!options.force && state.listedAt && nowMs() - Date.parse(state.listedAt) < COMMON_CRAWL_RECHECK_MS) {
+        await writeState(deps.db, COMMON_CRAWL_STATE, { ...state, passAt: nowIso(deps) }, nowIso(deps));
+        return { ...pass, idle: 'up_to_date' };
+      }
       pass.requests += 1;
-      const answer = await http.getJson(crawlQueryUrl(state.cdx, query, 'count'), { signal: options.signal, allow: [404] });
-      const pages = answer.status === 404 ? 0 : Number((answer.data as { pages?: unknown } | null)?.pages);
-      const next: CrawlState = Number.isInteger(pages) && pages > 0 ? { ...state, pages } : { ...state, query: state.query + 1, page: 0, pages: null };
-      if (!(await advance(state, next, []))) break;
+      asking = `${COMMON_CRAWL_INDEX}/collinfo.json`;
+      const list = await http.getJson(asking, { signal: options.signal, robotsWhat: INDEX_LIST });
+      const newest = Array.isArray(list.data) ? cdxOf(list.data[0]) : null;
+      const at = nowIso(deps);
+      const next: CrawlState =
+        newest && newest.id !== state.crawl
+          ? { ...NO_CRAWL, crawl: newest.id, cdx: newest.cdx, done: false, listedAt: at }
+          : { ...state, listedAt: at };
+      if (!(await advance(state, next, []))) return pass;
+      if (next.done) return { ...pass, idle: 'up_to_date' };
+      deps.log.info(`[discovery] Common Crawl: reading ${next.crawl}'s index for boards`);
       state = next;
-      continue;
     }
-    pass.requests += 1;
-    const answer = await http.getJson(crawlQueryUrl(state.cdx, query, state.page), {
-      signal: options.signal,
-      allow: [404],
-      text: true,
-      maxBytes: PAGE_MAX_BYTES,
-    });
-    const found = answer.status === 404 ? { urls: 0, boards: [] } : boardsOfIndexPage(String(answer.data ?? ''));
-    pass.pages += 1;
-    pass.urls += found.urls;
-    const last = state.page + 1 >= state.pages;
-    const next: CrawlState = last ? { ...state, query: state.query + 1, page: 0, pages: null } : { ...state, page: state.page + 1 };
-    if (!(await advance(state, next, found.boards))) break;
-    state = next;
-    if (state.query >= COMMON_CRAWL_QUERIES.length) {
-      const finished: CrawlState = { ...state, done: true, finishedAt: nowIso(deps) };
-      if (await advance(state, finished, [])) {
+
+    for (let read = 0; read < COMMON_CRAWL_PAGES_PER_PASS && !state.done && !options.signal?.aborted; read += 1) {
+      const query = COMMON_CRAWL_QUERIES[state.query];
+      if (!query || !state.cdx) {
+        const finished: CrawlState = { ...state, done: true, finishedAt: nowIso(deps) };
+        if (!(await advance(state, finished, []))) break;
         state = finished;
-        deps.log.info(`[discovery] Common Crawl: ${state.crawl}'s index read through`);
+        break;
+      }
+      if (state.pages === null) {
+        pass.requests += 1;
+        asking = crawlQueryUrl(state.cdx, query, 'count');
+        const answer = await http.getJson(asking, { signal: options.signal, allow: [404], robotsWhat: INDEX_QUERY });
+        const pages = answer.status === 404 ? 0 : Number((answer.data as { pages?: unknown } | null)?.pages);
+        const next: CrawlState = Number.isInteger(pages) && pages > 0 ? { ...state, pages } : { ...state, query: state.query + 1, page: 0, pages: null };
+        if (!(await advance(state, next, []))) break;
+        state = next;
+        continue;
+      }
+      pass.requests += 1;
+      asking = crawlQueryUrl(state.cdx, query, state.page);
+      const answer = await http.getJson(asking, {
+        signal: options.signal,
+        robotsWhat: INDEX_QUERY,
+        allow: [404],
+        text: true,
+        maxBytes: PAGE_MAX_BYTES,
+      });
+      const found = answer.status === 404 ? { urls: 0, boards: [] } : boardsOfIndexPage(String(answer.data ?? ''));
+      pass.pages += 1;
+      pass.urls += found.urls;
+      const last = state.page + 1 >= state.pages;
+      const next: CrawlState = last ? { ...state, query: state.query + 1, page: 0, pages: null } : { ...state, page: state.page + 1 };
+      if (!(await advance(state, next, found.boards))) break;
+      state = next;
+      if (state.query >= COMMON_CRAWL_QUERIES.length) {
+        const finished: CrawlState = { ...state, done: true, finishedAt: nowIso(deps) };
+        if (await advance(state, finished, [])) {
+          state = finished;
+          deps.log.info(`[discovery] Common Crawl: ${state.crawl}'s index read through`);
+        }
       }
     }
+    if (pass.offered > 0) deps.log.info(`[discovery] Common Crawl: ${pass.pages} index pages, ${pass.urls} addresses, ${pass.offered} boards offered, ${pass.added} new`);
+    return pass;
+  };
+
+  try {
+    return await readIndex();
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    // v39 INT (C1): the index's robots.txt refused a read (nothing was sent): no error; the search is off for a while.
+    if (error instanceof RobotsRefusal && error.reason === 'disallowed') {
+      await settle({ refusedAt: nowIso(deps), path: asking ? new URL(asking).pathname : '/' });
+      if (!refusedBefore) deps.log.info(COMMON_CRAWL_ROBOTS_LINE);
+      return { ...pass, idle: 'robots' };
+    }
+    // Any other failure: the pass's time written, so it is tried again only COMMON_CRAWL_PASS_EVERY_MS later.
+    await settle(undefined).catch(() => undefined);
+    throw error;
   }
-  if (pass.offered > 0) deps.log.info(`[discovery] Common Crawl: ${pass.pages} index pages, ${pass.urls} addresses, ${pass.offered} boards offered, ${pass.added} new`);
-  return pass;
 }

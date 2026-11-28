@@ -1,6 +1,9 @@
-import { decodeHtmlEntities, htmlToText, type SalaryPeriod } from '@tailorit/shared';
-import { greenhouseToken } from '@tailorit/shared/sourcing'; // v38 FRAME: the board registry's normaliser
+import { decodeHtmlEntities, htmlToText, linkKey, type SalaryPeriod } from '@tailorit/shared'; // v39 GH: linkKey
+import { greenhouseEmbedUrl, greenhouseToken } from '@tailorit/shared/sourcing'; // v38 FRAME: the board registry's normaliser; v39 GH: greenhouseEmbedUrl
 import { companySourceText } from '../../companies/about';
+import { registrableDomain } from '../../companies/domain'; // v39 GH (G6)
+import { ghJobIdOf } from '../career/keys'; // v39 GH (G6)
+import { ghjidKeyOf, tidyKeys } from '../keys'; // v39 GH (G6)
 import { IngestHttpError } from '../http';
 import { IngestError, SourceNotFoundError, type FetchFailure, type ListingValidators, type RawPosting, type RawSalary } from '../types';
 import { arrangementOf, configText, isRecord, num, periodOf, records, str, type Json } from './common';
@@ -94,8 +97,41 @@ export function payRangeOf(detail: unknown): RawSalary | null {
   return { min, max, currency, period, raw: title ? `${title}` : null };
 }
 
-/** One listed job as a RawPosting (the company name and pay come from the caller). */
-export function greenhousePosting(job: Json, companyName: string): RawPosting | null {
+/** v39 GH (G6): Greenhouse's own hosts (a posting's absolute_url there is the board's own page of it). */
+const GREENHOUSE_HOST = /(?:^|\.)greenhouse\.io$/;
+
+/** Whether an absolute_url is on Greenhouse's own hosts (false for a company's site, or no address). */
+function onGreenhouse(address: string): boolean {
+  try {
+    return GREENHOUSE_HOST.test(new URL(address).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * v39 GH (SP v39 PLAN G6; the owner's "report embedded link (not full career link)"): a posting whose absolute_url is on
+ * the company's own site (a board on its domain: https://www.acme.com/job/<id>?gh_jid=<id>) is applied to on the board's
+ * embed form, built from the board the read asked (`board`: a run's source token, a link read's board, both answered by
+ * Greenhouse's API) and the posting's id, never from a link a person gave; the company page is kept as its keys (`link`,
+ * and `ghjid` when it names the id in ?gh_jid=) and as `pageUrl`. A Greenhouse-hosted absolute_url is the Apply link
+ * as before. Without `board`, absolute_url as before.
+ */
+function applyLinkOf(absolute: string, id: string, board: string | undefined): Pick<RawPosting, 'url' | 'pageUrl' | 'keys'> {
+  const token = board ? greenhouseToken(board) : '';
+  if (!token || onGreenhouse(absolute)) return { url: absolute };
+  const domain = ghJobIdOf(absolute) === id ? registrableDomain(absolute) : null;
+  const page = linkKey(absolute);
+  const ghjid = domain ? ghjidKeyOf(domain, id) : null;
+  const keys = tidyKeys([page ? { kind: 'link', key: page } : null, ghjid ? { kind: 'ghjid', key: ghjid } : null]);
+  return { url: greenhouseEmbedUrl(token, id), pageUrl: absolute, ...(keys.length > 0 ? { keys } : {}) };
+}
+
+/**
+ * One listed job as a RawPosting (the company name and pay come from the caller). v39 GH (G6): `board`, the board the
+ * read asked, makes a company-site posting's Apply link the board's embed form (applyLinkOf).
+ */
+export function greenhousePosting(job: Json, companyName: string, board?: string): RawPosting | null {
   const id = str(job.id);
   const title = str(job.title);
   const url = str(job.absolute_url);
@@ -110,7 +146,7 @@ export function greenhousePosting(job: Json, companyName: string): RawPosting | 
     title,
     company: { name: str(job.company_name) ?? companyName },
     descriptionHtml: decodeHtmlEntities(String(job.content ?? '')),
-    url,
+    ...applyLinkOf(url, id, board), // v39 GH (G6): url, and a company page's pageUrl and keys
     // The location line names the places; offices only when it is empty.
     locations: location ? [location] : offices,
     workArrangement: arrangementOf(metadata.arrangement),
@@ -171,7 +207,7 @@ export const greenhouseAdapter = defineAdapter({
     const failures: FetchFailure[] = [];
     const postings: RawPosting[] = [];
     for (const job of records(listing.data.jobs)) {
-      const posting = greenhousePosting(job, companyName);
+      const posting = greenhousePosting(job, companyName, token); // v39 GH (G6): the board the run reads
       if (posting) {
         if (str(source.config.companyName)) posting.company.name = companyName;
         if (boardIntro && !posting.company.about) posting.company.about = boardIntro;

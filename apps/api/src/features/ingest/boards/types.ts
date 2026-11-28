@@ -71,7 +71,10 @@ export interface CompanyFacts {
  */
 export type PostingAnswer =
   // v38 ATS-C: `board`, the board the posting's own page names, for a link that names none (Paylocity's): its source.
-  | { found: true; raw: RawPosting; listedCompany?: string; company?: CompanyFacts; board?: string }
+  // v39 WORK (SP v39 PLAN W2, W3): `kind`, the board kind the posting is kept under when it is not the link's (a Workable
+  // job search link whose company's Workable account TailorIT knows: that account's own posting, `board` the account);
+  // `sourceConfig`, settings its board's source keeps where it has none (the job search company's uid).
+  | { found: true; raw: RawPosting; listedCompany?: string; company?: CompanyFacts; board?: string; kind?: BoardSourceKind; sourceConfig?: Record<string, unknown> }
   // v38 FIX-C (SP v38 FIXES-38 D2): `confirmTwice`, a gone sign that closes a stored job only when seen twice a day apart
   // (Paycom's empty portal page: boards/sightings.ts); a new link's read closes at once.
   | { found: false; unlisted?: true; confirmTwice?: true };
@@ -81,7 +84,8 @@ export type PostingAnswer =
  * platform's own word that the posting can't be read now or at all (`unreadable`: a JobVerifyReason; `unavailable` and
  * `blocked` are try later, any other can't read), which fetchPosting throws as a PostingUnreadableError.
  */
-export type PostingReadAnswer = PostingAnswer | { found: false; unreadable: JobVerifyReason };
+// v39 FIX-P (D3, D4): `noBoard`, the platform answered that the board does not exist (PostingUnreadableError.noBoard).
+export type PostingReadAnswer = PostingAnswer | { found: false; unreadable: JobVerifyReason; noBoard?: true };
 
 /**
  * Ashby boards' listings read, by board name in lower case, for callers that ask about several postings of one board:
@@ -111,6 +115,18 @@ export interface PostingReadOptions {
    * for a feed-based platform's readPosting (readFeed).
    */
   feeds?: { read(key: string, load: () => Promise<unknown>): Promise<unknown> };
+  /**
+   * v39 WORK (SP v39 PLAN W2): the board of a source of `kind` that learnt this uid (a Workable account whose uid is a job
+   * search company's id), with its company name, or null; absent: none is known (the re-checks, a run, Add source).
+   */
+  knownAccount?: (kind: BoardSourceKind, uid: string) => Promise<{ board: string; companyName: string | null } | null>;
+  /**
+   * v39 GH (SP v39 PLAN G4): a job link's read (Add job and every path that reads a job's link: autofill/jobs.ts
+   * readAndStore, jobs/add/board-link.ts): a posting its platform answers gone is closed only on the platform's positive
+   * sign (Greenhouse: its board answers itself; a board it does not have is can't read). Absent: a run's or a re-check's
+   * read, as before.
+   */
+  confirmGone?: boolean;
 }
 
 /** A stored link to read again: its source (kind and config) and posting id, and its job's own link (liveness.ts). */
@@ -198,4 +214,6 @@ export interface ApiBoardDescriptor<K extends BoardSourceKind = BoardSourceKind>
   readonly hostOf?: (config: Record<string, unknown>) => string | null;
   /** Its reads of one posting. */
   readonly posting?: BoardPostingReads;
+  // v39 FIX-W (SP v39 FIXES-39 D1): WORK's per-kind `linkSourcesWait` is gone: a source a link's read makes or finds, of
+  // any board kind, waits for an admin (jobs/add/board-link.ts markFoundByLink).
 }

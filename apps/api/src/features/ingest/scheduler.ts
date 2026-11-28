@@ -13,7 +13,7 @@ import { hostRobots, robotsVerdict, type StoredRobots } from './robots';
 import { toSourceRecord, type SourceRow } from './sources';
 import { SCHEDULED_KINDS, type SourceKind } from './types';
 import { careerPagesOn } from './career/switch'; // v30 S5
-import { optedOutSourceSql } from './opt-out-gate'; // v30 FIX-A
+import { optedOutSourceSql, SITE_BOARD_KINDS } from './opt-out-gate'; // v30 FIX-A; v39 FIX-P (beh-L2): SITE_BOARD_KINDS
 import { RUNS_PAUSED_SQL } from './pause-state'; // v31 RUNS
 
 // v30 S1-API: the ingest worker's due queue (12-job-sourcing.md §9.3), replacing v2.0's one daily run of every
@@ -337,10 +337,11 @@ export async function refreshRobotsStatuses(
     },
   );
   // A host's sources by the identity that reads them: a new kind's with BOT_USER_AGENT, today's with today's; a career
-  // site's through the site reader's transport (v30 FIX-A, SEC-7).
+  // site's through the site reader's transport (v30 FIX-A, SEC-7). v39 FIX-P (REVIEW39-beh L2): so is a board's on its
+  // company's own site (SITE_BOARD_KINDS: Bullhorn's portal), whose host any link may name.
   const byHost = new Map<string, { host: string; client: IngestHttp; site: boolean; sources: SourceRow[] }>();
   for (const row of rows) {
-    const site = row.kind === 'career_site';
+    const site = row.kind === 'career_site' || SITE_BOARD_KINDS.includes(row.kind);
     const fresh = NEW_READ_KIND_OF[row.kind] !== undefined;
     const key = `${site ? 'site' : fresh ? 'new' : 'v20'} ${row.host!}`;
     const group = byHost.get(key) ?? { host: row.host!, client: fresh ? (options.newKindsHttp ?? http) : http, site, sources: [] };

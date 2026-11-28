@@ -43,7 +43,9 @@ export type LinkRead =
   | { kind: 'closed' }
   // v38 FIX-APP (D1): `needsCompany`, a posting read that names no company (`no_posting` to every path but a
   // person's add, which asks for the company: pipeline.ts).
-  | { kind: 'unreadable'; reason: JobVerifyReason; pause?: ReadPause; needsCompany?: true };
+  // v39 FIX-P (SP v39 FIXES-39 D3, D4): `noBoard`, the platform answered that the link's board does not exist (no source
+  // is remembered for it; its Couldn't verify note says "No such board").
+  | { kind: 'unreadable'; reason: JobVerifyReason; pause?: ReadPause; needsCompany?: true; noBoard?: true };
 
 /** The reasons a read failed for now, never a lasting answer about the job: try later (v31 FIX-LINK's BEH-3 set). */
 export const TRY_LATER_REASONS: ReadonlySet<JobVerifyReason> = new Set(['unavailable', 'blocked']);
@@ -91,7 +93,8 @@ export function atsFailure(error: unknown, site: string): LinkRead {
   if (error.cause instanceof TermsRefusalError) return { kind: 'unreadable', reason: 'terms' };
   // v38 FRAME (SP v38 PLAN A3): the platform's own word that the posting can't be read now or at all (a readPosting's
   // signal): try later or can't read, with its reason.
-  if (error.cause instanceof PostingUnreadableError) return { kind: 'unreadable', reason: error.cause.reason };
+  // v39 FIX-P (D3, D4): with its `noBoard` (Greenhouse has no such board).
+  if (error.cause instanceof PostingUnreadableError) return { kind: 'unreadable', reason: error.cause.reason, ...(error.cause.noBoard ? { noBoard: true as const } : {}) };
   if (error.code === 'unsupported') {
     return { kind: 'unreadable', reason: error.cause instanceof RobotsRefusal ? 'robots' : 'unlisted' };
   }

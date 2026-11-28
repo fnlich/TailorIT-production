@@ -178,11 +178,29 @@ export interface BoardDescriptor<K extends string = string> {
    */
   readonly parseLink?: (url: BoardUrl) => BoardLinkParts | null;
   /**
+   * v39 BULL: a kind whose links live on ANY host (a company's own site), recognised by their path: the path text every
+   * such link holds, in lower case (Bullhorn's career portal, `/wp-content/plugins/bullhorn-oscp`). Its `parseLink` and
+   * `cleanLink` then read a link of any host whose path holds it (./index.ts boardDescriptorOfPath); its `hosts` stay
+   * null (no host is the platform's alone) and its lane names its own hosts.
+   */
+  readonly linkPath?: string;
+  /**
    * The platform's clean link (SP v38 PLAN A2, REQUEST.md's "Clean job link"), from the link's canonical form
    * (canonicalJobUrl's generic rules applied): the address to keep instead, or null to keep it as it is. Idempotent, and
    * never drops the posting's id (the conformance test checks both on every example).
    */
   readonly cleanLink?: (url: BoardUrl) => string | null;
+  /**
+   * v39 GH (SP v39 PLAN G6): the address a clean link of this platform is keyed by (linkKey) when it is not the link
+   * itself, or null for its own: Greenhouse's embed form is keyed as its posting's job-board page, so both are one link.
+   */
+  readonly keyLink?: (url: BoardUrl) => string | null;
+  /**
+   * v39 GH (SP v39 PLAN G6): the parameters ("<name in lower case>=<value>") a clean link of this platform names its
+   * posting by, kept in the shared form (shareableJobUrl) though their name reads as a secret's: Greenhouse's embed form's
+   * `token`, a posting id of digits. Null (or empty) for none.
+   */
+  readonly linkParameters?: (url: BoardUrl) => readonly string[] | null;
   /** Its lane (SP v38 PLAN A4): every platform that answers all its employers from one limit has one. */
   readonly lane?: BoardLane;
   /**

@@ -1,7 +1,8 @@
 import type { EmploymentType } from '@tailorit/shared';
 import { workableAccount } from '@tailorit/shared/sourcing'; // v38 FRAME: the board registry's normaliser
 import { IngestHttpError, type IngestHttp } from '../http';
-import { IngestError, SourceNotFoundError, type FetchFailure, type ListingValidators, type RawPosting, type RawSalary } from '../types';
+import type { DbQueries } from '../../../core/db/types'; // v39 WORK
+import { IngestError, SourceNotFoundError, type AdapterContext, type FetchFailure, type ListingValidators, type RawPosting, type RawSalary } from '../types'; // v39 WORK: AdapterContext
 import { arrangementOf, configText, isRecord, nameFromSlug, num, periodOf, records, str, type Json } from './common';
 import { conditionalOf, defineAdapter, notModifiedResult } from './define';
 
@@ -197,6 +198,85 @@ export async function readWorkableAccountName(
   }
 }
 
+// v39 WORK (SP v39 PLAN W2; EVIDENCE §B) ---------------------------------------------------------------------------
+// An account's uid (GET /api/v1/accounts/{account}: {id, uid, subdomain, name, url, …}) is the id Workable's job search
+// (jobs.workable.com) gives the same company (its company.id): a source learns it once (a run's, or a Test's, one
+// request when its config has none) and keeps it (config.uid, never in a sources file), so a job search link of that
+// company becomes the account's own posting (ingest/boards/workable-jobs.ts). Never an account name guessed.
+
+/** An account's own record (its uid). */
+export const workableAccountUrl = (account: string) => `${WORKABLE_API}/v1/accounts/${encodeURIComponent(account)}`;
+
+/** The account's uid (a UUID, lower case), or null when Workable has no such account or names none. Throws as getJson. */
+export async function readWorkableAccountUid(http: IngestHttp, account: string, signal?: AbortSignal): Promise<string | null> {
+  const answer = await http.getJson(workableAccountUrl(account), { signal, allow: [404], maxBytes: WORKABLE_ANSWER_MAX_BYTES });
+  if (answer.status === 404 || !isRecord(answer.data)) return null;
+  const uid = str(answer.data.uid);
+  const named = str(answer.data.subdomain);
+  // The account's own record only (Workable names the account it answers for).
+  if (named && named.toLowerCase() !== account.toLowerCase()) return null;
+  return uid && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uid) ? uid.toLowerCase() : null;
+}
+
+/** An account's listed postings (each place once), as its widget list gives them: shortcode, title and place. */
+export interface WorkableListedPosting {
+  shortcode: string;
+  title: string;
+  city: string | null;
+  /** v39 FIX-W (D2): its region (the list's `state`: "New York", "Ohio"), compared with the job search's subregion. */
+  region?: string | null;
+  country: string | null;
+}
+
+/**
+ * The account's list (at most WORKABLE_ANSWER_MAX_BYTES), one entry per listed place; null when Workable has no such
+ * account. Throws IngestHttpError when Workable fails, and IngestError when the answer is no list.
+ */
+export async function readWorkableAccountList(http: IngestHttp, account: string, signal?: AbortSignal): Promise<WorkableListedPosting[] | null> {
+  const answer = await http.getJson(workableListUrl(account), { signal, allow: [404], maxBytes: WORKABLE_ANSWER_MAX_BYTES });
+  if (answer.status === 404) return null;
+  if (!isRecord(answer.data) || !Array.isArray(answer.data.jobs)) throw new IngestError(`Workable account "${account}" answered without a job list.`);
+  const listed: WorkableListedPosting[] = [];
+  for (const job of records(answer.data.jobs)) {
+    const shortcode = str(job.shortcode)?.toUpperCase() ?? null;
+    const title = str(job.title);
+    if (shortcode && SHORTCODE.test(shortcode) && title) listed.push({ shortcode, title, city: str(job.city), region: str(job.state), country: str(job.country) }); // v39 FIX-W: region
+  }
+  return listed;
+}
+
+/**
+ * Keeps the uid a read learnt: on the source `sourceId` (a run's), else on every Workable source of `account` that has
+ * none (a Test's: its source is not saved). Best effort for the caller.
+ */
+export async function keepWorkableUid(db: DbQueries, sourceId: number, account: string, uid: string, now: string): Promise<void> {
+  if (sourceId > 0) {
+    await db.run(
+      `UPDATE job_sources SET config = jsonb_set(config, '{uid}', to_jsonb(CAST(? AS text))), updated_at = CAST(? AS timestamptz)
+       WHERE id = ? AND kind = 'workable' AND COALESCE(config->>'uid', '') = ''`,
+      [uid, now, sourceId],
+    );
+    return;
+  }
+  await db.run(
+    `UPDATE job_sources SET config = jsonb_set(config, '{uid}', to_jsonb(CAST(? AS text))), updated_at = CAST(? AS timestamptz)
+     WHERE kind = 'workable' AND lower(config->>'account') = ? AND COALESCE(config->>'uid', '') = ''`,
+    [uid, now, account.toLowerCase()],
+  );
+}
+
+/** A source with no uid yet learns it: one request (best effort: a failure is no run's), kept by keepWorkableUid. */
+async function learnWorkableUid(source: { id: number; config: Record<string, unknown> }, account: string, ctx: AdapterContext): Promise<void> {
+  if (str(source.config.uid)) return;
+  try {
+    const uid = await readWorkableAccountUid(ctx.http, account, ctx.signal);
+    if (uid) await keepWorkableUid(ctx.deps.db, source.id, account, uid, ctx.deps.now().toISOString());
+  } catch (error) {
+    if (ctx.signal.aborted) throw error;
+  }
+}
+// end v39 WORK
+
 /** A listed posting as its list writes it (title and places, no text): the source's test, which stores nothing. */
 function listedPosting(job: Json, account: string, companyName: string): RawPosting | null {
   const shortcode = str(job.shortcode)?.toUpperCase() ?? null;
@@ -247,11 +327,13 @@ export const workableAdapter = defineAdapter({
   hosts: ['apply.workable.com'],
   robotsPaths(source) {
     const account = encodeURIComponent(workableAccount(String(source.config.account ?? '')));
-    return [`/api/v1/widget/accounts/${account}?details=false`, `/api/v2/accounts/${account}/jobs/`];
+    // v39 WORK (W2): and its own record once (its uid).
+    return [`/api/v1/widget/accounts/${account}?details=false`, `/api/v2/accounts/${account}/jobs/`, `/api/v1/accounts/${account}`];
   },
   async fetch(source, ctx) {
     const account = workableAccount(configText(source.config, 'account', 'Workable account name'));
     if (!account) throw new IngestError('This source has no Workable account name. Edit the source and add it.');
+    await learnWorkableUid(source, account, ctx); // v39 WORK (W2): once, when the source has no uid (a run's or a Test's)
     let validators: ListingValidators | null = null;
     const listing = await ctx.http.getJson(workableListUrl(account), {
       signal: ctx.signal,

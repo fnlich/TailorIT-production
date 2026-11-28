@@ -35,7 +35,8 @@ import { optedOutSourceSql, optedOutSources } from './opt-out-gate'; // v30 FIX-
 import { turnedOffSql } from './turned-off'; // v36 SOURCES
 import type { DbQueries, SqlParams } from '../../core/db/types';
 import { validationFailed } from '../../core/http/errors';
-import { apiBoardOf, BOARD_KIND_TERMS, BOARD_NO_ROBOTS_KINDS, boardSourceHost, type KindTerms } from './boards/index'; // v38 FRAME: the board registry
+import { API_BOARDS, apiBoardOf, BOARD_KIND_TERMS, BOARD_NO_ROBOTS_KINDS, boardSourceHost, type KindTerms } from './boards/index'; // v38 FRAME: the board registry; v39 FIX-P: API_BOARDS
+import type { ApiBoardDescriptor } from './boards/types'; // v39 FIX-P (beh-L4)
 import { laneSql, onLaneSql } from './hosts'; // v37 INT-B (LANE W1 + TRANSFER T3); v37 INT-2b: every lane
 import { neverReadPlatformOfHost } from './career/platforms'; // v38 FIX-C (D3)
 import { runEmbeddedSites } from './embedded-boards'; // v381 EMBED (E5); v381 FIX (ux-L2, beh-L5): this run's sites
@@ -371,6 +372,15 @@ export interface EnablingAdmin {
  * holds and backoff are its own). v37 INT-2b (E1): every registered lane alike (laneSql / onLaneSql over the turned-on
  * hosts: Workday's, BambooHR's, iCIMS's), one row per lane key.
  */
+/**
+ * v39 FIX-P (REVIEW39-beh L4): the lanes of the board kinds whose sources' host is their company's own site
+ * (BoardDescriptor.linkPath: Bullhorn's portal), by kind. Such a source's host is on no lane (its lane's hosts are the
+ * platform's API hosts), so turning it on adds its lane's row by its kind (Admin › Hosts shows it, a Hold can be placed
+ * before its first request), as a source on a lane's host adds its lane's row.
+ */
+const siteBoardLanes = (): ReadonlyArray<{ kind: string; lane: string }> =>
+  (API_BOARDS as readonly ApiBoardDescriptor[]).filter(({ board }) => board.linkPath && board.lane).map(({ board }) => ({ kind: board.kind, lane: board.lane!.key }));
+
 export async function enableSources(
   db: DbQueries,
   ids: readonly number[],
@@ -386,7 +396,7 @@ export async function enableSources(
          next_run_at = CASE WHEN kind = ANY(string_to_array(@scheduled, ','))
            THEN LEAST(COALESCE(next_run_at, CAST(@now AS timestamptz)), CAST(@now AS timestamptz)) ELSE next_run_at END
        WHERE id = ANY(CAST(string_to_array(@ids, ',') AS bigint[])) AND NOT enabled AND NOT (kind = ANY(string_to_array(@unrun, ',')))
-       RETURNING id, host
+       RETURNING id, host, kind
      ), hosts AS (
        INSERT INTO crawl_hosts(host, min_interval_ms, next_slot_at, updated_at)
        SELECT h.host, GREATEST(CAST(@pace AS integer), COALESCE(r.crawl_delay_s, 0) * 1000), CAST(@now AS timestamptz), CAST(@now AS timestamptz)
@@ -399,6 +409,11 @@ export async function enableSources(
        SELECT DISTINCT ${laneSql('turned.host')}, 0, CAST(@now AS timestamptz), CAST(@now AS timestamptz)
        FROM turned WHERE ${onLaneSql('turned.host')}
        ON CONFLICT (host) DO NOTHING
+     ), kind_lane AS ( -- v39 FIX-P (beh-L4): a site board's lane, by its kind (siteBoardLanes)
+       INSERT INTO crawl_hosts(host, min_interval_ms, next_slot_at, updated_at)
+       SELECT DISTINCT l.lane, 0, CAST(@now AS timestamptz), CAST(@now AS timestamptz)
+       FROM turned JOIN unnest(string_to_array(@laneKinds, ','), string_to_array(@laneKeys, ',')) AS l(kind, lane) ON l.kind = turned.kind
+       ON CONFLICT (host) DO NOTHING
      )
      SELECT id FROM turned`,
     {
@@ -408,6 +423,8 @@ export async function enableSources(
       scheduled: SCHEDULED_KINDS.join(','),
       unrun: UNRUN_KINDS.join(','),
       pace: Math.max(0, Math.round(hostPaceMs)), // v37 TRANSFER
+      laneKinds: siteBoardLanes().map((each) => each.kind).join(','), // v39 FIX-P (beh-L4)
+      laneKeys: siteBoardLanes().map((each) => each.lane).join(','),
     },
   );
   return rows.map((row) => Number(row.id));
@@ -465,6 +482,16 @@ export const AdminSourceSchema = AdminSourceRowSchema.extend({
   priority: z.number().int().optional(),
   /** The tier's cadence, in hours (job_sources.cadence). */
   cadenceHours: z.number().nonnegative().optional(),
+  /**
+   * v39 WORK (SP v39 PLAN W3): a Workable job search company's account on apply.workable.com, when a Workable source
+   * learnt the company's uid (its config.uid): the sheet says so; nothing switches by itself. One source's detail only.
+   */
+  alsoOnWorkable: z.string().nullable().optional(),
+  /**
+   * v39 FIX-W (SP v39 FIXES-39 D5; REVIEW39-ux L6): that Workable source itself (its id, name and whether it is on), so
+   * the sheet names the next step: open it, and turn it on to read the company's own board.
+   */
+  alsoOnWorkableSource: z.object({ id: z.number().int(), name: z.string(), enabled: z.boolean() }).nullable().optional(),
 });
 export type AdminSource = z.infer<typeof AdminSourceSchema>;
 
@@ -847,7 +874,24 @@ export async function adminSource(
   if (!row) return null;
   const { counts, latest } = await extrasOf(db, [id]);
   const reason = waiting ? ((await waiting([toSourceRecord(row)])).get(id) ?? null) : null;
-  return toAdminSource(row, at, counts.get(id), latest.get(id) ?? null, running, true, reason);
+  const source = toAdminSource(row, at, counts.get(id), latest.get(id) ?? null, running, true, reason);
+  if (row.kind !== 'workable_jobs') return source;
+  // v39 WORK; v39 FIX-W (D5): and that source itself (the sheet's next step).
+  const account = await workableAccountOfUid(db, source.config.uid);
+  return { ...source, alsoOnWorkable: account?.account ?? null, alsoOnWorkableSource: account ? { id: account.id, name: account.name, enabled: account.enabled } : null };
+}
+
+/**
+ * v39 WORK (SP v39 PLAN W3): the Workable account (a source's) whose uid is `uid`, an enabled one first; null for none.
+ * v39 FIX-W (D5): with that source's id, name and whether it is on.
+ */
+async function workableAccountOfUid(db: DbQueries, uid: unknown): Promise<{ account: string; id: number; name: string; enabled: boolean } | null> {
+  if (typeof uid !== 'string' || !uid.trim()) return null;
+  const row = await db.one<{ account: string | null; id: number; name: string; enabled: boolean }>(
+    `SELECT config->>'account' AS account, id, name, enabled FROM job_sources WHERE kind = 'workable' AND lower(config->>'uid') = ? ORDER BY enabled DESC, id LIMIT 1`,
+    [uid.trim().toLowerCase()],
+  );
+  return row?.account ? { account: row.account, id: Number(row.id), name: row.name, enabled: row.enabled === true } : null;
 }
 
 /**

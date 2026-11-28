@@ -389,11 +389,12 @@ async function repostNow(deps: AppDeps, row: ImportQueueRow, jobId: number, opti
 }
 
 /** H5: a job TailorIT has, held for Review › Couldn't verify (import-jobs.ts holdImported), the link's rejection lifted. */
-async function toCouldntVerify(deps: AppDeps, jobId: number, url: string, reason: JobVerifyReason, reopen = false): Promise<void> {
+// v39 FIX-P (D4): `noBoard`, the read said the link's board does not exist (its note says "No such board").
+async function toCouldntVerify(deps: AppDeps, jobId: number, url: string, reason: JobVerifyReason, reopen = false, noBoard = false): Promise<void> {
   await deps.db.tx(
     async (t) => {
       await liftRejection(t, url);
-      await holdImported(t, jobId, url, reason, nowIso(deps), { reopen }); // v37 CLOSED (C2): `reopen`, H3's rejected job only
+      await holdImported(t, jobId, url, reason, nowIso(deps), { reopen, noBoard }); // v37 CLOSED (C2): `reopen`, H3's rejected job only
     },
     { label: 'import: a job to review' },
   );
@@ -420,6 +421,7 @@ async function heldAgain(
   url: string,
   reason: JobVerifyReason | null,
   open = false,
+  noBoard = false, // v39 FIX-P (D4)
 ): Promise<ImportSettle> {
   if (!open && (await deps.db.one("SELECT 1 AS found FROM job_verifications WHERE job_id = ? AND reason = 'closed'", [jobId]))) {
     await closeGoneJob(deps, jobId);
@@ -455,7 +457,7 @@ async function heldAgain(
     );
     return done('review', null, jobId);
   }
-  await toCouldntVerify(deps, jobId, url, reason ?? 'no_posting');
+  await toCouldntVerify(deps, jobId, url, reason ?? 'no_posting', false, noBoard); // v39 FIX-P (D4): noBoard
   return done('review', reason, jobId);
 }
 
@@ -475,14 +477,15 @@ async function unreadableKnown(
   job: { id: number; active: boolean; held: boolean },
   reason: JobVerifyReason,
   rejected = false,
+  noBoard = false, // v39 FIX-P (D4)
 ): Promise<ImportSettle> {
-  if (job.held && job.active) return heldAgain(deps, runId, job.id, url, reason);
+  if (job.held && job.active) return heldAgain(deps, runId, job.id, url, reason, false, noBoard);
   if (job.active) {
     await repostNow(deps, row, job.id, { vouchFor: url });
     return done('reposted', reason, job.id);
   }
   if (rejected) {
-    await toCouldntVerify(deps, job.id, url, reason, true);
+    await toCouldntVerify(deps, job.id, url, reason, true, noBoard);
     return done('review', reason, job.id);
   }
   return done('closed', 'closed', job.id); // v37 CLOSED (C2)
@@ -502,13 +505,18 @@ async function settleAdminLink(deps: AppDeps, row: ImportQueueRow, details: JobR
   // REVIEW381-ux L2): the board of the job the row landed on (the board the read stored it under), never the site's
   // newest board; a row that lands on no job names none this way.
   let remembered = false;
+  // v39 FIX-P (D3): a read that answered "no such board" names no board to remember (below, and on a landing).
+  let read: AdminRead | null = null;
   const landed = async (jobId: number) => {
     remembered = true;
-    const found = board ?? (await embeddedImportBoardOf(deps, url, jobId)); // v381 FIX (L5)
+    const found = read?.noBoard ? null : (board ?? (await embeddedImportBoardOf(deps, url, jobId))); // v381 FIX (L5)
     await afterLanding(deps, runId, found, jobId, details); // v35 FIX-PIPE (data D11)
   };
-  const settled = await settleAdminRead(deps, row, details, lastTry, { given, url, page, runId, landed });
-  if (board && !remembered) await rememberBoard(deps, runId, board, details.company ?? null);
+  read = { given, url, page, runId, landed, noBoard: false };
+  const settled = await settleAdminRead(deps, row, details, lastTry, read);
+  // v39 FIX-P (SP v39 FIXES-39 D3; REVIEW39-ux L7): a board its platform said does not exist (Greenhouse has no such
+  // board, CareerPlug no such company, the site no Bullhorn portal) is never remembered: no source waits for it.
+  if (board && !remembered && !read.noBoard) await rememberBoard(deps, runId, board, details.company ?? null);
   return settled;
 }
 
@@ -519,6 +527,8 @@ interface AdminRead {
   page: ReturnType<typeof readPage>;
   runId: number | null;
   landed: (jobId: number) => Promise<void>;
+  /** v39 FIX-P (D3, D4): set when a read answered that the link's board does not exist. */
+  noBoard: boolean;
 }
 
 async function settleAdminRead(deps: AppDeps, row: ImportQueueRow, details: JobRowDetails, lastTry: boolean, link: AdminRead): Promise<ImportSettle> {
@@ -544,6 +554,7 @@ async function settleAdminRead(deps: AppDeps, row: ImportQueueRow, details: JobR
     }
     return withRejectionLifted(deps, url, async (rejected) => {
       const read = await readLink(deps, url, inFlight, page, { readAt: given, fresh: true, importRead, timeoutMs });
+      if (read.kind === 'unreadable' && read.noBoard) link.noBoard = true; // v39 FIX-P (D3, D4)
       const again = retryOf(read, lastTry);
       if (again) return again;
       if (read.kind === 'shared') {
@@ -567,13 +578,14 @@ async function settleAdminRead(deps: AppDeps, row: ImportQueueRow, details: JobR
       }
       if (read.reason === 'unreadable_host' || read.reason === 'terms') return done('failed', read.reason, null); // v37 FIX-37B (E8)
       await landed(found.id);
-      return unreadableKnown(deps, row, runId, url, { id: found.id, active: state.active, held: state.held }, read.reason, rejected);
+      return unreadableKnown(deps, row, runId, url, { id: found.id, active: state.active, held: state.held }, read.reason, rejected, link.noBoard);
     });
   }
 
   // 2. TailorIT's read.
   return withRejectionLifted(deps, url, async (rejected) => {
     const read = await readLink(deps, url, inFlight, page, { readAt: given, importRead, timeoutMs });
+    if (read.kind === 'unreadable' && read.noBoard) link.noBoard = true; // v39 FIX-P (D3, D4)
     const again = retryOf(read, lastTry);
     if (again) return again;
     if (read.kind === 'shared') {
@@ -588,13 +600,13 @@ async function settleAdminRead(deps: AppDeps, row: ImportQueueRow, details: JobR
     if (read.reason === 'unreadable_host' || read.reason === 'terms') return done('failed', read.reason, null); // v37 FIX-37B (E8)
     if (!rowHasTitleAndCompany(details)) return done('needs_details', read.reason, null);
     const source = (row.source_id !== null ? await getSourceRecord(deps.db, Number(row.source_id)) : null) ?? (await pastedLinksSource(deps.db, nowIso(deps)));
-    const made = await jobFromRow(deps, source, { url, details, reason: read.reason });
+    const made = await jobFromRow(deps, source, { url, details, reason: read.reason, noBoard: link.noBoard }); // v39 FIX-P (D4)
     if (made.created) return done('review', read.reason, made.jobId);
     // v35 FIX-PIPE (decision 5): the row named a job TailorIT has by an exact match (its keys, or the same company, title
     // and text), the store's writes undone: H5, as for a job TailorIT has that it cannot read now.
     const existing = await jobState(deps.db, made.jobId);
     if (!existing || existing.owner !== null) return done('needs_details', read.reason, null);
     await landed(made.jobId);
-    return unreadableKnown(deps, row, runId, url, { id: made.jobId, active: existing.active, held: existing.held }, read.reason, rejected);
+    return unreadableKnown(deps, row, runId, url, { id: made.jobId, active: existing.active, held: existing.held }, read.reason, rejected, link.noBoard);
   });
 }

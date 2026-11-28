@@ -1,4 +1,4 @@
-import { HostHeldError, IngestHttpError, nothingSent, type IngestHttp } from './http';
+import { AddressRefusedReadError, HostHeldError, IngestHttpError, nothingSent, type IngestHttp } from './http'; // v39 FIX-P (beh-L2): AddressRefusedReadError
 
 // A host's robots.txt, as RFC 9309 reads it, for the reads TailorIT makes on a site that is not a job board's public
 // API: Workday's posting read (adapters/workday.ts), the read a posting's own page makes. Before such a read the
@@ -367,7 +367,7 @@ function robotsOfKept(kept: StoredRobots, keepUntil: number): Robots {
 async function readRobots(
   http: IngestHttp,
   host: string,
-  options: { allowRedirectHost?: (host: string) => boolean; now: () => number },
+  options: { allowRedirectHost?: (host: string) => boolean; now: () => number; publicAddressOnly?: boolean },
 ): Promise<Robots> {
   const store = stores.get(http);
   const now = options.now();
@@ -395,8 +395,11 @@ async function readRobots(
       text: true,
       robots: false,
       ...(options.allowRedirectHost ? { allowRedirectHost: options.allowRedirectHost } : {}),
+      ...(options.publicAddressOnly ? { publicAddressOnly: true } : {}), // v39 FIX-P (beh-L2)
     });
   } catch (error) {
+    // v39 FIX-P (beh-L2): an address that is not public is no answer of the site's: nothing kept, the read refused.
+    if (error instanceof AddressRefusedReadError) throw error;
     const good = lastGoodRobots(kept, options.now());
     if (nothingSent(error)) {
       // Nothing was sent (a held host or lane, a wait for a turn that ran out): nothing to keep. The last good rules
@@ -456,12 +459,13 @@ export async function assertRobotsAllow(
   try {
     robots = await robotsOf(http, host, options);
   } catch (error) {
-    if (options.signal?.aborted || error instanceof HostHeldError) throw error;
+    if (options.signal?.aborted || error instanceof HostHeldError || error instanceof AddressRefusedReadError) throw error; // v39 FIX-P (beh-L2)
     const detail = error instanceof IngestHttpError && error.status > 0 ? ` (HTTP ${error.status})` : '';
     throw new RobotsRefusal('unreadable', `The site's robots.txt could not be read${detail}.`);
   }
   if (paths.some((path) => !rulesAllow(robots.rules, path, options.ignoreCase === true))) {
-    throw new RobotsRefusal('disallowed', "The site's robots.txt asks automated readers not to read this posting.");
+    // v39 INT (C1): the refusal names what was refused (the reader's own words; a posting by default).
+    throw new RobotsRefusal('disallowed', `The site's robots.txt asks automated readers not to read ${options.what ?? 'this posting'}.`);
   }
 }
 
@@ -478,6 +482,10 @@ export interface RobotsReadOptions {
   ignoreCase?: boolean;
   now?: () => number;
   allowRedirectHost?: (host: string) => boolean;
+  /** v39 INT (C1): what the read is, in a refusal's words ("this index query"); "this posting" when absent. */
+  what?: string;
+  /** v39 FIX-P (beh-L2): the file is read through the client's address-checked way out (GetJsonOptions.publicAddressOnly). */
+  publicAddressOnly?: boolean;
 }
 
 /** The host's file for this client: kept for ROBOTS_KEEP_MS, a read under way shared, a failed read not kept. */
@@ -492,7 +500,7 @@ async function robotsOf(http: IngestHttp, host: string, options: RobotsReadOptio
   let entry = hosts.get(key);
   // v37 LANE (W7): a file read is kept until its own keepUntil (a fallback's, shortly), never past ROBOTS_KEEP_MS.
   if (!entry || now() - entry.at > ROBOTS_KEEP_MS || (entry.until !== undefined && now() >= entry.until)) {
-    const reading = readRobots(http, key, { allowRedirectHost: options.allowRedirectHost, now });
+    const reading = readRobots(http, key, { allowRedirectHost: options.allowRedirectHost, now, publicAddressOnly: options.publicAddressOnly === true }); // v39 FIX-P (beh-L2)
     const made: { at: number; reading: Promise<Robots>; until?: number } = { at: now(), reading };
     entry = made;
     reading.then(

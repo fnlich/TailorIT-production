@@ -236,7 +236,12 @@ export function createAdminJobLinksRouter(deps: AppDeps): Router {
         '/unverified/all',
         handle(async (req, admin) => {
           const body = parseInput(UnverifiedAllBodySchema, req.body ?? {}, 'filter');
-          const filter = { ...(body.from ? { from: body.from } : {}), ...(body.importId ? { importId: body.importId } : {}), ...(body.runId ? { runId: body.runId } : {}) };
+          const filter = {
+            ...(body.from ? { from: body.from } : {}),
+            ...(body.importId ? { importId: body.importId } : {}),
+            ...(body.runId ? { runId: body.runId } : {}),
+            ...(body.badge ? { badge: body.badge } : {}), // v39 REASON: the Reason filter
+          };
           const result = await allUnverified(deps, admin, body.action, filter, body.upTo); // v35 FIX-STORE (S6): body.upTo
           await audit({ action: `all_${body.action}`, ids: [], actor: admin, change: { ...filter, upTo: body.upTo ?? null, done: result.done, skipped: result.skipped, left: result.left } });
           return result;

@@ -2,6 +2,7 @@ import {
   formatSalaryRange,
   industryLabel,
   linkKey,
+  linkKeyNamesFragmentJob, // v39 BULL
   linkParameterKept,
   NOT_SPECIFIED_INDUSTRY,
   secretOrAmbiguousName,
@@ -740,8 +741,9 @@ export function readPage(url: string, employerUrl?: string, hash: AliasValueHash
   } else {
     const stored = storedPageAddress(url, hash);
     // A page whose fragment names what it shows (#/jobs/101, #jobDetails=111_5) is that fragment's: its bare address
-    // names no posting.
-    keys = postingFragment(url.trim()) ? [] : postingKeys(null, url);
+    // names no posting. v39 BULL: but a link whose key keeps its fragment's job (a Bullhorn portal's #/jobs/<id>: linkKey)
+    // names that job by its own key.
+    keys = postingFragment(url.trim()) && !linkKeyNamesFragmentJob(url) ? [] : postingKeys(null, url);
     aliasKeys = stored ? [stored] : [];
   }
   let employer: AddressReading | null = null;

@@ -34,6 +34,7 @@ import { linkNoticeTarget, noticeVerification } from './notify'; // v33 SHARE-6:
 import { linkRejected, noteUnverified, ownJobsOfLink } from './verification';
 import { atsFailure, type LinkRead, type ReadPause } from './verdict'; // v37 CLOSED (C1, C3)
 import { offerBoardOfClosedLink, postingOfLink } from './closed-link'; // v37 CLOSED (C4, C7)
+import type { PersonLinkVia } from './board-link'; // v39 FIX-W (D1)
 
 // v31 LINK: addJobByLink, the ONE pipeline every add path runs (docs/design/v3.1/21-jobs-from-links.md §3; the build
 // plan's D1-D3). In order:
@@ -140,6 +141,8 @@ export interface ReadLinkOptions {
   freshFeed?: boolean;
   /** v38 FIX-APP (D1): the person's typed company, for a posting that names none (page.ts PageReadOptions.company). */
   company?: string | null;
+  /** v39 FIX-W (D1): how a person's link came (the extension's: `extension`), its board source's "Found by" (page.ts). */
+  foundVia?: PersonLinkVia;
 }
 
 /** What TailorIT's own read of a link came to (v37 CLOSED: verdict.ts, with a paused read's pause). */
@@ -194,6 +197,7 @@ export async function readLink(
         ...(options.importRead ? { importRead: options.importRead } : {}),
         ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
         ...(options.freshFeed ? { freshFeed: true } : {}), // v381 INT-2: a direct Ashby link's list (autofill/jobs.ts ashbyListOf)
+        ...(options.foundVia ? { foundVia: options.foundVia } : {}), // v39 FIX-W (D1)
       });
       return { kind: 'shared', jobId: stored.jobId, created: stored.created, held: await isHeld(deps, stored.jobId) };
     } catch (error) {
@@ -206,6 +210,7 @@ export async function readLink(
     ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}), // v37 FIX-37A (F9): a BambooHR/iCIMS link's budget too
     ...(options.freshFeed ? { freshFeed: true } : {}), // v38 FIX-C (beh-M2): Retry read and Edit job's read use no kept board feed
     ...(options.company ? { company: options.company } : {}), // v38 FIX-APP (D1)
+    ...(options.foundVia ? { foundVia: options.foundVia } : {}), // v39 FIX-W (D1)
   });
 }
 
@@ -273,6 +278,7 @@ export async function addJobByLink(deps: AppDeps, input: AddJobByLinkInput): Pro
       readAt: given,
       ...(input.timeoutMs ? { timeoutMs: input.timeoutMs } : {}),
       ...(company ? { company } : {}),
+      foundVia: linkFoundVia(input.origin), // v39 FIX-W (D1)
     }));
   input.onRead?.(read);
   if (read.kind === 'shared') {
@@ -305,7 +311,8 @@ export async function addJobByLink(deps: AppDeps, input: AddJobByLinkInput): Pro
   if (!userId) return outcome('refused', null, reason);
   // v33 SHARE-6: the note names who added it (the actor on a shared profile, else the owner: nobody else).
   const adder = { addedBy: input.actor?.id ?? userId, grantId: input.actor?.grantId ?? null };
-  const note = (jobId: number) => noteUnverified(deps.db, { jobId, userId, url, origin: input.origin, reason, ...adder }, nowIso(deps));
+  const noBoard = read.kind === 'unreadable' && read.noBoard === true; // v39 FIX-P (D4): "No such board" in Couldn't verify
+  const note = (jobId: number) => noteUnverified(deps.db, { jobId, userId, url, origin: input.origin, reason, ...adder, noBoard }, nowIso(deps));
   if (own !== null) {
     await note(own);
     await save(own);
@@ -326,6 +333,11 @@ export async function addJobByLink(deps: AppDeps, input: AddJobByLinkInput): Pro
 /** v37 CLOSED (C7): the add paths of the extension (its add, From page, Applied): their closed links are its finds. */
 function isExtensionOrigin(origin: JobAddOrigin): boolean {
   return origin === 'extension' || origin === 'extension_page' || origin === 'applied';
+}
+
+/** v39 FIX-W (D1): how a person's link came, as its board source's "Found by" (the extension's add paths, or a link in applications). */
+function linkFoundVia(origin: JobAddOrigin): PersonLinkVia {
+  return isExtensionOrigin(origin) ? 'extension' : 'application_link';
 }
 
 /**
@@ -385,7 +397,8 @@ export async function verifyJob(
   }
   if (job.owner_user_id !== actor.id && !actor.admin) throw refuse(deps, 'forbidden', 'MSG_JOB_VERIFY_NOT_YOURS');
   if (!url || !isAddableLink(url)) return answer('private_unverified', jobId, 'invalid_link');
-  const read = await readLink(deps, url, undefined, undefined, { fresh: true, freshFeed: true }); // v38 FIX-C (beh-M2): freshFeed
+  // v39 FIX-W (D1): its board's source is found as its adder's link came.
+  const read = await readLink(deps, url, undefined, undefined, { fresh: true, freshFeed: true, foundVia: linkFoundVia((job.origin ?? 'web') as JobAddOrigin) }); // v38 FIX-C (beh-M2): freshFeed
   if (read.kind === 'shared') {
     const key = linkKey(url);
     const owners = key ? await ownJobsOfLink(deps.db, key) : [];
@@ -424,7 +437,7 @@ export async function verifyJob(
     );
     await offerBoardOfClosedLink(deps, url, isExtensionOrigin(origin) ? 'extension' : 'application_link');
   } else {
-    await noteUnverified(deps.db, { jobId, userId: job.owner_user_id, url, origin, reason }, nowIso(deps));
+    await noteUnverified(deps.db, { jobId, userId: job.owner_user_id, url, origin, reason, noBoard: read.kind === 'unreadable' && read.noBoard === true }, nowIso(deps)); // v39 FIX-P (D4)
   }
   const state = read.kind === 'closed' ? 'refused' : 'private_unverified';
   // v33 SHARE-6: as above, the adder on the owner's profile hears it there; the asker sees the answer.

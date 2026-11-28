@@ -17,6 +17,11 @@ import {
   type UnverifiedLinkDetail,
   type UnverifiedLinksResponse,
   type UnverifiedVersion,
+  VERIFY_BADGES, // v39 REASON
+  verifyReasonBadge, // v39 REASON
+  type UnverifiedBadgeCount, // v39 REASON
+  type VerifyBadgeKey, // v39 REASON
+  type VerifyReasonBadge, // v39 REASON
 } from '@tailorit/shared/jobs';
 import { isNeverRead } from '@/features/jobs/verification/copy'; // v38 FIX-APP (ux L3)
 import { REVIEW_LANE_LABEL, REVIEW_PAGE_LANES, REVIEW_PAGE_SIZE, type ReviewPageLane } from '@tailorit/shared/reviews';
@@ -51,20 +56,30 @@ export const UNVERIFIED_ROUTES = {
 // v35 OPSWEB (PLAN H3, IMPORT's routes): the From filter (All, Imports, People's adds, one import by its run), and the
 // selection's and the filter's Approve and Reject.
 
-/** The lane's From filter: where its rows came from, or one import (its run: Runs' and Import's id of it). */
+/**
+ * The lane's From filter: where its rows came from, or one import (its run: Runs' and Import's id of it). v39 REASON:
+ * and its Reason filter (one badge; absent or null: every reason).
+ */
 export interface UnverifiedFilter {
   from: UnverifiedFrom;
   runId: number | null;
+  badge?: VerifyBadgeKey | null;
 }
 export const ALL_UNVERIFIED: UnverifiedFilter = { from: 'all', runId: null };
 
 /** The From filter's words. */
 export const UNVERIFIED_FROM_LABEL: Record<UnverifiedFrom, string> = { all: 'All', imports: 'Imports', adds: "People's adds" };
 
-/** The filter as the list, its count and "all" read it (one import implies its rows only). */
-export function unverifiedFilterQuery(filter: UnverifiedFilter): { from?: UnverifiedFrom; runId?: number } {
-  if (filter.runId) return { from: 'imports', runId: filter.runId };
-  return filter.from === 'all' ? {} : { from: filter.from };
+/** The filter as the list, its count and "all" read it (one import implies its rows only). v39 REASON: and its badge. */
+export function unverifiedFilterQuery(filter: UnverifiedFilter): { from?: UnverifiedFrom; runId?: number; badge?: VerifyBadgeKey } {
+  const badge = filter.badge ? { badge: filter.badge } : {};
+  if (filter.runId) return { from: 'imports', runId: filter.runId, ...badge };
+  return filter.from === 'all' ? badge : { from: filter.from, ...badge };
+}
+
+/** v39 REASON: whether the lane shows less than every link (a From filter or a Reason filter is on). */
+export function unverifiedFiltered(filter: UnverifiedFilter): boolean {
+  return filter.from !== 'all' || filter.runId !== null || Boolean(filter.badge);
 }
 
 /** The filter an address opens the lane with: `run=<runId>` (Import's "To review" link), else All. */
@@ -261,9 +276,12 @@ export function approveText(row: Pick<UnverifiedLink, 'adders' | 'versions'>): {
   };
 }
 
-/** v32 FIX-API (SB-6): a row TailorIT found opted out or closed is never published, so it has no Approve. */
-export function canApprove(row: Pick<UnverifiedLink, 'reason'>): boolean {
-  return row.reason !== 'opted_out' && row.reason !== 'closed';
+/**
+ * v32 FIX-API (SB-6): a row TailorIT found opted out or closed is never published, so it has no Approve. v39 FIX-P (SP v39
+ * FIXES-39 D4): nor a link whose board does not exist ("No such board": Reject is its one way on).
+ */
+export function canApprove(row: Pick<UnverifiedLink, 'reason'> & Partial<Pick<UnverifiedLink, 'noBoard'>>): boolean {
+  return row.reason !== 'opted_out' && row.reason !== 'closed' && row.noBoard !== true;
 }
 
 /** v32 FIX-API (SB-1): "2 versions" when the link's adders captured different words; null for one. */
@@ -281,16 +299,90 @@ export function versionLabel(version: Pick<UnverifiedVersion, 'adders' | 'yours'
 
 /**
  * v32 FIX-API (UXREQ-9): the reason a row shows, or null when the lane says it once ("Page reads are off": a server
- * setting, the same for every row).
+ * setting, the same for every row). v39 FIX-P (SP v39 FIXES-39 D4; REVIEW39-ux L3): the line says what the badge says,
+ * and a row whose badge no read can change (rowOffersRetry false) says its ways on: Approve or Reject (an import's row:
+ * "this version"), or Reject alone for a board that does not exist.
  */
-export function rowReasonText(row: Pick<UnverifiedLink, 'reason'> & Partial<Pick<UnverifiedLink, 'url'>>): string | null {
+export function rowReasonText(row: Pick<UnverifiedLink, 'reason'> & Partial<Pick<UnverifiedLink, 'url' | 'noBoard' | 'from'>>): string | null {
   if (row.reason === 'not_set_up') return null;
-  // v38 FIX-APP (REVIEW38-ux L3): a site TailorIT never reads: what the admin can do (no Retry read is offered).
-  return isNeverRead(row.reason, row.url) ? `${REASON_ADMIN_TEXT[row.reason]} ${NEVER_READ_ADMIN_NEXT}` : REASON_ADMIN_TEXT[row.reason];
+  const badge = verifyReasonBadge(row.reason, row.url, row.noBoard === true).key;
+  if (badge === 'no_board') return NO_BOARD_ADMIN_TEXT;
+  const why = badge === 'unsupported_site' ? UNSUPPORTED_ADMIN_TEXT : REASON_ADMIN_TEXT[row.reason];
+  if (NO_RETRY_BADGES.has(badge) || isNeverRead(row.reason, row.url)) return `${why} ${neverReadAdminNext(row)}`;
+  return why;
 }
 
-/** v38 FIX-APP (REVIEW38-ux L3): a never-read site's row: its two ways on. */
+/** v38 FIX-APP (REVIEW38-ux L3): a never-read site's row: its two ways on (a person's version). */
 export const NEVER_READ_ADMIN_NEXT = "Approve to publish the person's version, or Reject.";
+
+/** v39 FIX-P (D4): the same for a row no person added (an admin's import, a v3.0 job): the row's own version. */
+export const NEVER_READ_ADMIN_NEXT_OWN = 'Approve to publish this version, or Reject.';
+
+/** v39 FIX-P (D4): a row's ways on when no read can change its badge, by who added it (a person's when it doesn't say). */
+export const neverReadAdminNext = (row: Partial<Pick<UnverifiedLink, 'from'>>): string =>
+  row.from === 'import' || row.from === 'other' ? NEVER_READ_ADMIN_NEXT_OWN : NEVER_READ_ADMIN_NEXT;
+
+/** v39 FIX-P (D4): "Unsupported site"'s line (a job site TailorIT recognises and has no reader for). */
+export const UNSUPPORTED_ADMIN_TEXT = 'A job site TailorIT recognises but does not read.';
+
+/** v39 FIX-P (D4): "No such board"'s line: the platform says the board is not there, so Reject is the way on. */
+export const NO_BOARD_ADMIN_TEXT = "Its platform says this board doesn't exist, so no read can find the job. Reject it.";
+
+/**
+ * v39 FIX-P (SP v39 FIXES-39 D4; REVIEW39-ux L3): the badges no read can change (a site TailorIT doesn't read, one that
+ * blocks robots, checks for robots or needs a login, a board that doesn't exist): their rows offer no Retry read, and
+ * Edit job no "Read this link".
+ */
+export const NO_RETRY_BADGES: ReadonlySet<VerifyBadgeKey> = new Set<VerifyBadgeKey>(['unsupported_site', 'robots', 'bot_check', 'needs_login', 'no_board']);
+
+/** v39 FIX-P (D4): whether reading a link again can change what its badge says (Retry read, Edit job's "Read this link"). */
+export function offersRead(why: { reason: JobVerifyReason; url?: string | null; noBoard?: boolean }): boolean {
+  return !NO_RETRY_BADGES.has(verifyReasonBadge(why.reason, why.url, why.noBoard === true).key) && !isNeverRead(why.reason, why.url);
+}
+
+/** v39 FIX-P (D4): a row's Retry read (see offersRead). */
+export const rowOffersRetry = (row: Pick<UnverifiedLink, 'reason'> & Partial<Pick<UnverifiedLink, 'url' | 'noBoard'>>): boolean => offersRead(row);
+
+// v39 REASON (SP v39 PLAN "R"): why TailorIT couldn't read a link, as a badge on the row (the shared
+// verifyReasonBadge), and the lane's Reason filter: one choice per badge its links have, with how many.
+
+/** A row's badge: its reason on its link's site, with the platform's name ("Dover · Blocks robots"). v39 FIX-P: noBoard. */
+export function reasonBadgeOf(row: Pick<UnverifiedLink, 'reason' | 'url'> & Partial<Pick<UnverifiedLink, 'noBoard'>>): VerifyReasonBadge {
+  return verifyReasonBadge(row.reason, row.url, row.noBoard === true);
+}
+
+/** The Reason filter's words; its "?" says what the badges are (the lane's guide, as every admin page's "?"). */
+export const REASON_FILTER = {
+  label: 'Reason',
+  name: "Couldn't verify: reason",
+  all: 'All reasons',
+  tip: "Each link's badge says why TailorIT couldn't read it; the line under the link says more.", // v39 FIX-P (D4)
+} as const;
+
+/**
+ * The Reason filter's choices: every reason, then each badge the From filter's links have with its count ("Career
+ * site (3)"), in the badges' order; the chosen one stays a choice when no link has it now ("(0)").
+ */
+export function reasonOptions(badges: readonly UnverifiedBadgeCount[] | undefined, chosen: VerifyBadgeKey | null | undefined): Array<{ value: string; label: string }> {
+  const counted = new Map((badges ?? []).map((one) => [one.badge, one.count] as const));
+  if (chosen && !counted.has(chosen)) counted.set(chosen, 0);
+  const keys = (Object.keys(VERIFY_BADGES) as VerifyBadgeKey[]).filter((key) => counted.has(key));
+  return [
+    { value: 'all', label: REASON_FILTER.all },
+    ...keys.map((key) => ({ value: key, label: `${VERIFY_BADGES[key].label} (${counted.get(key)!.toLocaleString('en-US')})` })),
+  ];
+}
+
+/** The badge a Reason filter's value names (null: every reason). */
+export function badgeOfValue(value: string): VerifyBadgeKey | null {
+  return Object.hasOwn(VERIFY_BADGES, value) ? (value as VerifyBadgeKey) : null;
+}
+
+/** v39 REASON: the lane's empty state while a filter is on (a Reason filter says so). */
+export function filteredEmptyText(filter: UnverifiedFilter): { title: string; description: string } {
+  return { title: 'No link matches', description: filter.badge ? 'No link waits here for this reason.' : 'Nothing from there waits here.' };
+}
+// end v39 REASON
 
 /** v32 FIX-API (UXREQ-9): the lane's one "Page reads are off" mark and its "?", when any row says so. */
 export const PAGE_READS_OFF = {

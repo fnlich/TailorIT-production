@@ -13,7 +13,7 @@
 // v31 FIX-LINK (SEC-2): shareableJobUrl, the form a link takes when TailorIT stores or shares it from an add: the
 // canonical form without a person's secret parameters (?email=, ?token=, ?session_id=, ...: the one list below).
 
-import { cleanBoardLink, hostHasCleanLinks } from '../sourcing/boards/index'; // v38 FRAME (A2): a platform's clean link
+import { boardLinkParameters, cleanBoardLink, hostHasCleanLinks, pathHasCleanLinks } from '../sourcing/boards/index'; // v38 FRAME (A2): a platform's clean link; v39 BULL: pathHasCleanLinks; v39 GH: boardLinkParameters
 
 interface UrlLike {
   protocol: string;
@@ -299,7 +299,8 @@ export function canonicalJobUrl(link: unknown): string | null {
   const generic = genericCanonical(link);
   if (!generic) return null;
   const host = /^https:\/\/([^/:?#]+)/.exec(generic)?.[1] ?? '';
-  if (!hostHasCleanLinks(host)) return generic;
+  // v39 BULL: or a link of any host whose path is a path board's (Bullhorn's portal on a company's site).
+  if (!hostHasCleanLinks(host) && !pathHasCleanLinks(generic)) return generic;
   const cleaned = cleanBoardLink(generic);
   return cleaned === generic ? generic : withCleanSlash(cleaned, genericCanonical(cleaned) ?? generic);
 }
@@ -462,13 +463,17 @@ const cutAtSemicolon = (value: string): string => (value.includes(';') ? value.s
  * no link. Idempotent, and canonicalJobUrl(shareableJobUrl(x)) === shareableJobUrl(x).
  */
 export function shareableJobUrl(link: unknown, named: ReadonlySet<string> = new Set()): string | null {
-  const url = parse(canonicalJobUrl(link));
+  const canonical = canonicalJobUrl(link);
+  const url = parse(canonical);
   if (!url) return null;
   const host = hostOf(url);
+  // v39 GH (SP v39 PLAN G6): the parameters the platform's clean link names its posting by (Greenhouse's embed form's
+  // `token`, the posting's id), whatever their name reads as.
+  const own = hostHasCleanLinks(host) ? boardLinkParameters(canonical!) : new Set<string>();
   const rule: ParameterRule = (name, value) => {
     const lower = name.toLowerCase();
     const cut = cutAtSemicolon(value);
-    if (named.has(`${lower}=${cut}`)) return cut;
+    if (named.has(`${lower}=${cut}`) || own.has(`${lower}=${cut}`)) return cut;
     if (isLinkNoise(name, cut, host)) return null;
     return linkParameterKept(lower, cut) === 'keep' ? cut : null;
   };

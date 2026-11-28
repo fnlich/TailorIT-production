@@ -54,6 +54,9 @@ import {
   type SourceLinkRow,
 } from './lookup';
 import { moveAdminEdits } from '../job-reviews/edit/apply'; // v38 REVEDIT (PLAN E4)
+import { markFoundByLink, type LinkFoundVia, type PersonLinkVia } from '../jobs/add/board-link'; // v39 FIX-W (D1)
+import { keepWorkableUid, readWorkableAccountUid } from '../ingest/adapters/workable'; // v39 FIX-W (D2, M4)
+import { str } from '../ingest/adapters/common'; // v39 FIX-W
 
 // Adding the posting an application page shows (POST /api/autofill/jobs, the extension's "Add this job to TailorIT"
 // and "Save to tracker"): to TailorIT's jobs when it has not got it, and to the person's tracker as Saved either way.
@@ -240,6 +243,7 @@ async function readAndStore(
   importRead?: ImportRead,
   timeoutMs: number = ADD_JOB_FETCH_TIMEOUT_MS, // v37 CLOSED (C3): the link queue's reads wait longer for their turn
   freshFeed = false, // v381 INT-2
+  foundVia?: PersonLinkVia, // v39 FIX-W (D1): how a person's link came (its board's source's "Found by")
 ): Promise<{ jobId: number; created: boolean }> {
   const ingest = requireIngest(deps);
   // v37 FIX-37B (SP v37 FIXES-37 E2, E8): a board whose source's terms an admin recorded as not allowing automated access is
@@ -249,9 +253,11 @@ async function readAndStore(
   if (refusal) throw new AppError('unsupported', constantsOf(deps).message('MSG_JOB_VERIFY_TERMS'), { cause: new TermsRefusalError(refusal) });
   const signal = AbortSignal.timeout(timeoutMs);
   let answer: PostingAnswer;
+  let config: Record<string, unknown> | undefined; // v39 FIX-W: the board's source's config before the read (its uid)
   try {
-    const config = (await boardSource(deps.db, posting))?.config;
-    const read = (lists: AshbyBoardReads) => fetchPosting(ingest.http, posting, { config, signal, boards: lists, shareWhileReading: true });
+    config = (await boardSource(deps.db, posting))?.config;
+    // v39 GH (SP v39 PLAN G4): a link's read: a posting gone is closed only on the platform's positive sign (Greenhouse's board).
+    const read = (lists: AshbyBoardReads) => fetchPosting(ingest.http, posting, { config, signal, boards: lists, shareWhileReading: true, confirmGone: true });
     if (posting.kind === 'ashby') {
       // v381 INT-2: the board's list through the feed cache; a posting a kept list lacks is read again (fresh) once.
       const list = ashbyListOf(deps, posting, signal, freshFeed);
@@ -271,7 +277,31 @@ async function readAndStore(
     if (answer.unlisted) throw new AppError('unsupported', UNLISTED);
     throw new AppError('not_found', `${ATS_NAMES[posting.kind]} no longer has this posting: it has closed.`);
   }
-  return storeReadPosting(deps, posting, answer.raw, answer.listedCompany, { ...(importRead ? { importRead } : {}) }); // v381 EMBED
+  const stored = await storeReadPosting(deps, posting, answer.raw, answer.listedCompany, {
+    ...(importRead ? { importRead } : {}),
+    ...(foundVia ? { foundVia } : {}), // v39 FIX-W (D1)
+  }); // v381 EMBED
+  // v39 FIX-W (SP v39 FIXES-39 D2; REVIEW39-beh M4): a Workable account's source a link made or found with no uid learns it
+  // now (one read of the account's own record, best effort, within the read's budget), so a later job search link of the
+  // same company is this account's posting (W2) and one posting is never two jobs.
+  if (posting.kind === 'workable' && !str(config?.uid)) await learnWorkableUidOfLink(deps, posting.board, signal);
+  return stored;
+}
+
+/**
+ * v39 FIX-W (D2, M4): reads a Workable account's uid (adapters/workable.ts readWorkableAccountUid: its own record, the
+ * account it names checked) and keeps it on its sources that have none (keepWorkableUid). Best effort: a failure, a stop
+ * or an account with no uid leaves them as they are (a later link's read, a run or a Test learns it).
+ */
+async function learnWorkableUidOfLink(deps: AppDeps, account: string, signal: AbortSignal): Promise<void> {
+  const name = account.toLowerCase();
+  if (signal.aborted || !name) return;
+  try {
+    const uid = await readWorkableAccountUid(requireIngest(deps).http, name, signal);
+    if (uid) await keepWorkableUid(deps.db, 0, name, uid, nowIso(deps));
+  } catch {
+    // Best effort (never the add's failure, never logged with the account's address).
+  }
 }
 
 // v381 EMBED (SP v381 PLAN E4): readAndStore's store, split out for a posting read from a board a company's own site
@@ -288,19 +318,19 @@ export const boardSourceOfPosting = boardSource;
  * names no company keeps the name the company's page gives (`sourceCompanyName`) when it has none, so its runs name the
  * company the same way. In the store's transaction.
  */
+// v39 FIX-W (SP v39 FIXES-39 D1): the mark is jobs/add/board-link.ts markFoundByLink's, for every link's read here (a
+// person's: `application_link`, the extension's: `extension`, a company site's board: `company_site`), and only on a
+// source Add job made (its mark): never an admin's own off source. An admin import's read is marked by the import
+// (import-pipeline.ts afterLanding: rememberImportBoard adopts the source, with the import's company name), as before.
 async function markEmbeddedSource(
   t: DbQueries,
-  sourceId: number,
-  options: { foundOnCompanySite?: boolean; sourceCompanyName?: string },
+  source: Pick<SourceRecord, 'id' | 'kind'>, // v39 FIX-W: the source (its kind: a never-run kind never waits)
+  options: { foundOnCompanySite?: boolean; sourceCompanyName?: string; importRead?: ImportRead; foundVia?: PersonLinkVia },
   now: string,
 ): Promise<void> {
-  if (options.foundOnCompanySite) {
-    await t.run(
-      `UPDATE job_sources SET discovered_via = 'company_site', config = config - 'addedBy', updated_at = CAST(? AS timestamptz)
-       WHERE id = ? AND NOT enabled AND enabled_at IS NULL AND discovered_via IS NULL`,
-      [now, sourceId],
-    );
-  }
+  const sourceId = source.id;
+  const via: LinkFoundVia | null = options.importRead ? null : options.foundOnCompanySite ? 'company_site' : (options.foundVia ?? 'application_link');
+  if (via) await markFoundByLink(t, source, via, now);
   const name = options.sourceCompanyName?.trim();
   if (name) {
     await t.run(
@@ -317,7 +347,7 @@ export async function storeReadPosting(
   posting: AddablePosting,
   read: RawPosting,
   listedCompany: string | undefined,
-  options: { importRead?: ImportRead; approved?: boolean; foundOnCompanySite?: boolean; sourceCompanyName?: string } = {},
+  options: { importRead?: ImportRead; approved?: boolean; foundOnCompanySite?: boolean; sourceCompanyName?: string; foundVia?: PersonLinkVia } = {}, // v39 FIX-W: foundVia
 ): Promise<{ jobId: number; created: boolean }> {
   const ingest = requireIngest(deps);
   const { importRead } = options;
@@ -325,7 +355,7 @@ export async function storeReadPosting(
   return deps.db.tx(async (t) => {
     const now = nowIso(deps);
     const source = await boardSourceOrNew(t, posting, now, listedCompany);
-    await markEmbeddedSource(t, source.id, options, now); // v381 FIX (SP v381 FIXES-381 G3, G7)
+    await markEmbeddedSource(t, source, options, now); // v381 FIX (SP v381 FIXES-381 G3, G7); v39 FIX-W (D1): every link's
     // The ingest pipeline's store (ingest/store.ts) writes on the raw handle inside this transaction.
     const outcome = await ingest.store.upsertBatch(source, [{ raw, sourceHash: sourceHashOf(raw) }], now);
     const link = await t.one<{ job_id: number }>('SELECT job_id FROM job_source_links WHERE source_id = ? AND source_job_id = ?', [
@@ -739,12 +769,13 @@ async function openHeldJobOf(deps: Pick<AppDeps, 'db'>, posting: AddablePosting)
  * v35 INT-A: `importRead`, an admin import's read (jobs/add/page.ts ImportRead), never shared with another read.
  * v37 CLOSED (C3): `timeoutMs`, the read's budget (the link queue's LINK_QUEUE_READ_TIMEOUT_MS; people's 15 s).
  * v381 INT-2: `freshFeed`, no board list kept from another read (Retry read, Edit job's read: readAndStore).
+ * v39 FIX-W (D1): `foundVia`, how a person's link came (the extension's: `extension`), its board source's "Found by".
  */
 export function readShared(
   deps: AppDeps,
   posting: AddablePosting,
   inFlight: InFlight,
-  options: { fresh?: boolean; importRead?: ImportRead; timeoutMs?: number; freshFeed?: boolean } = {},
+  options: { fresh?: boolean; importRead?: ImportRead; timeoutMs?: number; freshFeed?: boolean; foundVia?: PersonLinkVia } = {}, // v39 FIX-W: foundVia
 ): Promise<{ jobId: number; created: boolean }> {
   const key =
     `${posting.kind}:${posting.region}:${posting.board.toLowerCase()}:${posting.externalId.toLowerCase()}` +
@@ -756,7 +787,7 @@ export function readShared(
       .then((found) =>
         found !== null
           ? { jobId: found, created: false }
-          : readAndStore(deps, posting, inFlight.boards, options.importRead, options.timeoutMs, options.freshFeed === true),
+          : readAndStore(deps, posting, inFlight.boards, options.importRead, options.timeoutMs, options.freshFeed === true, options.foundVia),
       )
       .finally(() => inFlight.postings.delete(key));
     inFlight.postings.set(key, reading);
@@ -789,7 +820,7 @@ export async function addJob(
     if (posting) {
       let stored: { jobId: number; created: boolean };
       try {
-        stored = await readShared(deps, posting, inFlight);
+        stored = await readShared(deps, posting, inFlight, { foundVia: 'extension' }); // v39 FIX-W (D1)
       } catch (error) {
         // v37 CLOSED (C7): a closed posting's board is offered to discovery (a candidate waiting for an admin).
         if (error instanceof AppError && error.code === 'not_found') await offerBoardOfClosedLink(deps, request.url, 'extension');
@@ -802,7 +833,7 @@ export async function addJob(
       // TailorIT cannot read is refused as before (the extension then adds it from the page's text: From page).
       const link = canonicalJobUrl(request.url);
       const readable = link !== null && !page.linkedIn && !isRefusedPageHost(new URL(link).hostname);
-      const read = readable ? await readPageToSharedJob(deps, link) : null;
+      const read = readable ? await readPageToSharedJob(deps, link, { foundVia: 'extension' }) : null; // v39 FIX-W (D1)
       // The page TailorIT read says its posting has closed (404, 410, or a past validThrough).
       if (read?.kind === 'closed') {
         if (link) await offerBoardOfClosedLink(deps, link, 'extension'); // v37 CLOSED (C7)
@@ -817,7 +848,7 @@ export async function addJob(
     // text while the ATS would not give the posting: read now, the posting takes its place when it is the page job's own
     // (upgradeOwnPageJob).
     try {
-      const stored = await readShared(deps, posting, inFlight);
+      const stored = await readShared(deps, posting, inFlight, { foundVia: 'extension' }); // v39 FIX-W (D1): the extension's add
       if (!(await isOwnPageJob(deps, userId, job.id)) || (await upgradeOwnPageJob(deps, userId, job.id, stored.jobId))) {
         job = { id: stored.jobId, matchedBy: 'source_link' };
         created = stored.created;

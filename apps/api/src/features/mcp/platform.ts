@@ -61,6 +61,13 @@ export const PLATFORM_HOSTS: ReadonlyArray<readonly [string, readonly string[]]>
   // v38 ATS-D: JobDiva's portals and Phenom's hosted sites (migration 0068 adds phenom's platforms row and both lines).
   ['jobdiva', ['jobdiva.com']],
   ['phenom', ['phenompro.com']],
+  // v39 ATS: Dover's job pages and UKG Ready's entertimeonline.com hosts (migration 0073 adds dover's platforms row and
+  // both lines; UKG Ready's saashr.com links keep reading as a site).
+  ['dover', ['dover.com']],
+  ['ukgready', ['entertimeonline.com']],
+  // v39 BULL: Bullhorn's career portal lives on its company's own site: no host is its own, its PATH names it
+  // (BULLHORN_PATH below; migration 0074 adds its platforms row and the same reading to tailorit_url_platform).
+  ['bullhorn', []],
   // v38 INT: LinkedIn last, as in 0068's tailorit_url_platform (the same order; a UKG tenant's host rec.pro.ukg.net,
   // the function's rank 42, is in ultipro's line above: one line per platform, and no suffix overlaps another).
   ['linkedin', ['linkedin.com']],
@@ -81,6 +88,12 @@ function hostOf(url: string): string | null {
   return (end < 0 ? rest : rest.slice(0, end)).toLowerCase();
 }
 
+/**
+ * v39 BULL: a Bullhorn career portal's address on any host (…/wp-content/plugins/bullhorn-oscp[/…]), read on the whole
+ * address in lower case: the same pattern as migration 0074's tailorit_url_platform, after every host suffix.
+ */
+export const BULLHORN_PATH = /^https?:\/\/[^/?#]+(\/[^?#]*)?\/wp-content\/plugins\/bullhorn-oscp([/?#]|$)/;
+
 /** The platform of a posting's apply URL (see the module's note); the same answer as tailorit_url_platform. */
 export function platformOfUrl(url: string | null | undefined): string {
   if (url === null || url === undefined || url.trim() === '') return 'unknown';
@@ -89,5 +102,6 @@ export function platformOfUrl(url: string | null | undefined): string {
   for (const [name, suffixes] of PLATFORM_HOSTS) {
     if (suffixes.some((suffix) => host === suffix || host.endsWith(`.${suffix}`))) return name;
   }
+  if (BULLHORN_PATH.test(url.toLowerCase())) return 'bullhorn'; // v39 BULL
   return url.toLowerCase().includes('gh_jid=') ? 'greenhouse' : 'site';
 }

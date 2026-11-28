@@ -380,15 +380,17 @@ const GREENHOUSE_HOST = /(?:^|\.)greenhouse\.io$/;
 export function embedSitesOfPostings(postings: readonly RawPosting[]): Map<string, string> {
   const sites = new Map<string, string>();
   for (const posting of postings) {
+    // v39 GH (SP v39 PLAN G6): a company-site posting's page is its pageUrl (its Apply link is the board's embed form).
+    const page = posting.pageUrl ?? posting.url;
     let url: URL;
     try {
-      url = new URL(posting.url);
+      url = new URL(page);
     } catch {
       continue;
     }
     if (url.protocol !== 'https:' || GREENHOUSE_HOST.test(url.hostname.toLowerCase())) continue;
-    if (ghJobIdOf(posting.url) !== String(posting.sourceJobId)) continue;
-    const site = embeddedSiteOf(posting.url);
+    if (ghJobIdOf(page) !== String(posting.sourceJobId)) continue;
+    const site = embeddedSiteOf(page);
     const link = sharedAddress(canonicalJobUrl(url.href));
     if (site && link && !sites.has(site)) sites.set(site, link);
   }

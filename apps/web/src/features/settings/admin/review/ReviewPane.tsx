@@ -316,8 +316,8 @@ export function ReviewPane({
 
   const refresh = () => void queryClient.invalidateQueries({ queryKey: reviewKeys.all });
   // v38 REVEDIT (PLAN E1): opens the editor on a job.
-  const editJob = (jobId: number, name: string) => {
-    setEditing({ jobId, name });
+  const editJob = (jobId: number, name: string, why?: JobEditTarget['why']) => {
+    setEditing({ jobId, name, ...(why ? { why } : {}) }); // v39 REASON: a Couldn't verify row's reason (the header's badge)
     setEditorOpen(true);
   };
   const markBusy = (id: number, on: boolean) =>
@@ -821,7 +821,9 @@ export function ReviewPane({
             <UnverifiedLane
               onLive={setLive}
               onFilterCount={setUnverifiedFiltered}
-              onEdit={(row) => editJob(row.jobId, row.title ? `${row.title} · ${unverifiedName(row.url)}` : unverifiedName(row.url))}
+              onEdit={(row) =>
+                editJob(row.jobId, row.title ? `${row.title} · ${unverifiedName(row.url)}` : unverifiedName(row.url), { reason: row.reason, url: row.url, ...(row.noBoard ? { noBoard: true } : {}) }) // v39 REASON; v39 FIX-P (D4): noBoard
+              }
             />
           )}
           <p className="sr-only" role="status" aria-live="polite" data-review-live="">

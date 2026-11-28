@@ -186,6 +186,8 @@ export function validationText(funnel: CandidateFunnel): { on: boolean; text: st
 export function crawlText(funnel: CandidateFunnel): string | null {
   const crawl = funnel.commonCrawl;
   if (!crawl) return null;
+  // v39 INT (C1): the index's robots.txt refuses automated queries: the search is off (asked again weekly).
+  if (crawl.robotsRefusedAt) return "Common Crawl: off. Its index doesn't allow automated queries (robots.txt); TailorIT checks again weekly.";
   if (!crawl.crawl) return 'Common Crawl: no crawl read yet.';
   if (crawl.done) return `Common Crawl: ${crawl.crawl} read through.`;
   return `Common Crawl: reading ${crawl.crawl}, host ${Math.min(crawl.query + 1, crawl.queries)} of ${crawl.queries}.`;

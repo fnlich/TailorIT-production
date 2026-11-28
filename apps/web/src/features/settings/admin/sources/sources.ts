@@ -5,6 +5,8 @@ import {
   BOARD_DESCRIPTORS,
   boardDescriptorOf,
   icimsBoardOfTyped,
+  sourceNameOf, // v39 FIX-W
+  workableJobsCompanyOf, // v39 FIX-W
   JOB_SOURCE_ROBOTS_LABEL,
   JOB_SOURCE_WAITING_LABEL,
   JOB_SOURCE_RUNNABLE_ROBOTS,
@@ -555,3 +557,41 @@ export function termsLetRun(status: JobSourceTermsStatus): boolean {
   return (JOB_SOURCE_RUNNABLE_TERMS as readonly JobSourceTermsStatus[]).includes(status);
 }
 // end v37 BOARDS (terms)
+
+// v39 FIX-W (SP v39 FIXES-39 D5; REVIEW39-ux L6) ------------------------------------------------------------------------
+// A Workable job search company's sheet: "Reads" names the company (its id on a line of its own), and "Also on" names the
+// next step: open the company's Workable source, and turn it on to read the company's jobs from its own board.
+
+/** The company a Workable job search source reads, by name: its config's, its company's, else its own name (not the id's). */
+export function workableJobsCompanyName(
+  source: Pick<AdminSourceRow, 'name' | 'companyName'>,
+  config: Record<string, unknown>,
+): string | null {
+  const own = typeof config.companyName === 'string' ? config.companyName.trim() : '';
+  if (own) return own;
+  if (source.companyName?.trim()) return source.companyName.trim();
+  const company = workableJobsCompanyOf(typeof config.company === 'string' ? config.company : '');
+  const generic = !company || source.name === company || source.name.startsWith(sourceNameOf('workable_jobs', company));
+  return generic ? null : source.name;
+}
+
+/** A source's config for the sheet's "Reads": a Workable job search company's with its name (workableJobsCompanyName). */
+export function sheetConfigOf(source: Pick<AdminSourceRow, 'kind' | 'name' | 'companyName'>, config: Record<string, unknown>): Record<string, unknown> {
+  if (source.kind !== 'workable_jobs') return config;
+  const name = workableJobsCompanyName(source, config);
+  return name ? { ...config, companyName: name } : config;
+}
+
+/** The company's id on Workable job search, for the sheet's own line under "Reads" ('' for another kind or none). */
+export function workableJobsCompanyIdOf(source: Pick<AdminSourceRow, 'kind'>, config: Record<string, unknown>): string {
+  return source.kind === 'workable_jobs' ? workableJobsCompanyOf(typeof config.company === 'string' ? config.company : '') : '';
+}
+
+/** "Also on"'s next step: what the company's Workable source does, and what to do with it. */
+export function alsoOnWorkableNext(account: { enabled: boolean } | null | undefined): string {
+  if (!account) return "The company's own Workable board. Turn its Workable source on to read the company's jobs there.";
+  return account.enabled
+    ? "Its Workable source is on and reads the company's jobs from its own board."
+    : "Its Workable source is off. Open it and turn it on to read the company's jobs from its own board.";
+}
+// end v39 FIX-W

@@ -4,6 +4,7 @@ import { nowIso, type AppDeps } from '../../core/context';
 import { AppError, notFound, validationFailed } from '../../core/http/errors';
 import { assertNewReadAllowed, NewReadRefusedError } from '../../core/http/identity';
 import { OutboundRefusedError } from '../../core/http/outbound';
+import { defaultSiteTransport } from '../../core/http/reader/transport'; // v39 FIX-P (beh-L2)
 import { refuse } from '../../core/http/refuse';
 import { dayOf, ensureDayPartition, JOB_POSTINGS_RAW } from '../../core/db/pg/maintenance/partitions';
 import type { DbClient, DbTx } from '../../core/db/types';
@@ -361,8 +362,16 @@ function clientFor(deps: AppDeps, userAgent: string, priority?: () => TurnPriori
     now: () => deps.now().getTime(),
     gate: createHostGate(deps),
     ...(priority ? { priority } : {}),
-    robots: (url, signal) =>
-      assertRobotsAllow(client!, url.host, [`${url.pathname}${url.search}`], { signal, now: () => deps.now().getTime() }),
+    // v39 INT (C1): the read's own words in a refusal (`what`). v39 FIX-P (beh-L2): an address-checked read's robots.txt
+    // is read the same way (publicAddressOnly), through the site reader's transport (its connect-time address check).
+    robots: (url, signal, what, publicAddressOnly) =>
+      assertRobotsAllow(client!, url.host, [`${url.pathname}${url.search}`], {
+        signal,
+        now: () => deps.now().getTime(),
+        ...(what ? { what } : {}),
+        ...(publicAddressOnly ? { publicAddressOnly: true } : {}),
+      }),
+    siteTransport: () => deps.services.siteReaderTransport ?? defaultSiteTransport(), // v39 FIX-P (beh-L2)
   });
   client = http;
   useRobotsStore(http, createRobotsStore(deps));

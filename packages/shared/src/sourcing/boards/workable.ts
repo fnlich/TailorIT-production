@@ -31,12 +31,15 @@ export const WORKABLE_BOARD = defineBoard({
   label: 'Workable',
   row: { access: 'public_api', runs: true, precedence: 4, rawKeepDays: 30 },
   platform: 'workable',
-  hosts: String.raw`(?:^|\.)workable\.com$`,
+  // v39 WORK (SP v39 PLAN W1): every workable.com host but the job search's (jobs.workable.com: workable_jobs' own).
+  hosts: String.raw`^(?!jobs\.workable\.com$)(?:.+\.)?workable\.com$`,
   domains: ['workable.com'],
   atsKind: 'workable',
   configKey: 'account',
   boardWords: 'Workable account',
-  configSchema: z.strictObject({ account: z.string().min(1), ...BOARD_CONFIG_COMMON }),
+  // v39 WORK (SP v39 PLAN W2): `uid`, the account's id (apply.workable.com/api/v1/accounts/<account>'s uid), learnt once
+  // by a run or a Test (never in a sources file): a job search company with that id is this account's.
+  configSchema: z.strictObject({ account: z.string().min(1), uid: z.string().optional(), ...BOARD_CONFIG_COMMON }),
   boardOf: workableAccount,
   configOfBoard: (board) => ({ account: board }),
   hostOf: () => 'apply.workable.com',

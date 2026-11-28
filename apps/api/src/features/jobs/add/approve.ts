@@ -84,6 +84,8 @@ const REFUSED = {
   yours: 'You added this job, so another admin approves it.',
   otherSite: "This job's Apply link is on another site than the link listed, so it is not published. Retry read or reject it.",
   listOff: "Turn on the Couldn't verify list to approve its links.",
+  // v39 FIX-P (D4): "No such board".
+  noBoard: "Its platform says this board doesn't exist, so there is nothing to publish. Reject it.",
 } as const;
 
 // ------------------------------------------------------------------------------------------------- the hourly budget
@@ -396,10 +398,11 @@ export async function approveUnverifiedJob(
     added_by: string | null; // v33 SHARE-6
     grant_id: string | null; // v33 SHARE-6
     origin: string; // v35 IMPORT
+    no_board: boolean; // v39 FIX-P (D4)
   }>(
     `SELECT j.owner_user_id, j.active, j.held_since IS NOT NULL AS held, j.unverified_since IS NOT NULL AS out,
        EXISTS (SELECT 1 FROM job_admin_approvals a WHERE a.job_id = j.id) AS approved, j.superseded_by, v.url, v.url_key, v.user_id, v.reason,
-       v.added_by, v.grant_id, v.origin
+       v.added_by, v.grant_id, v.origin, v.no_board
      FROM jobs j JOIN job_verifications v ON v.job_id = j.id WHERE j.id = ?`,
     [jobId],
   );
@@ -436,6 +439,9 @@ export async function approveUnverifiedJob(
   if (row.reason === 'rejected') throw conflict(REFUSED.rejected);
   if (!row.active || row.reason === 'closed') throw conflict(REFUSED.closed);
   if (row.reason === 'opted_out' || (await linkOptedOut(deps.db, row.url_key))) throw conflict(REFUSED.optedOutCompany);
+  // v39 FIX-P (SP v39 FIXES-39 D4): a link whose board does not exist is rejected, never published (the bulk Approve
+  // skips it with these words).
+  if (row.reason === 'no_posting' && row.no_board === true) throw conflict(REFUSED.noBoard);
   if (own && row.user_id === admin.id) throw conflict(REFUSED.yours);
   const url = sharedAddress(row.url) ?? row.url;
   await assertPublishable(deps.db, url);

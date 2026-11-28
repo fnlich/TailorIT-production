@@ -8,9 +8,9 @@ import { OutboundRefusedError } from '../../../core/http/outbound';
 import { ADD_JOB_FETCH_TIMEOUT_MS, boardSourceOfPosting, storeReadPosting } from '../../autofill/jobs';
 import { registrableDomain } from '../../companies/domain';
 import { parseSitePage } from '../../companies/site/page';
-import { GREENHOUSE_API } from '../../ingest/adapters/greenhouse';
-import { isRecord, nameFromSlug } from '../../ingest/adapters/common';
+import { nameFromSlug } from '../../ingest/adapters/common';
 import { ashbyBoardListing } from '../../ingest/boards/ashby'; // v381 INT-2
+import { greenhouseBoardAnswers as greenhouseBoardOwnAnswer } from '../../ingest/boards/greenhouse'; // v39 GH (G4)
 import { linkFeedCache, untilAborted } from '../../ingest/boards/feed-cache';
 import { pageJobPosting } from '../../ingest/career/jsonld';
 import {
@@ -59,7 +59,9 @@ import type { JobPageFetch, PageJobRead, PageReadOptions } from './page';
 //      the company link's and the board's posting's (`link`, `ats`, Greenhouse's `ghjid`), so the board's own link, a
 //      later run of the board and the company's link are one job. v381 FIX (G2): its Apply link is always the board's
 //      own address of the posting (Greenhouse's absolute_url, which the board may place on the company's site; Ashby's
-//      jobUrl); the person's link is a key only. Try later or can't read: that verdict, nothing written.
+//      jobUrl); the person's link is a key only. Try later or can't read: that verdict, nothing written. v39 GH (SP v39
+//      PLAN G6): a Greenhouse absolute_url on the company's site is no Apply link: the board's embed form is (built from
+//      the board the read asked and the posting's id: adapters/greenhouse.ts), the company page one of its keys.
 //   v381 FIX (SP v381 FIXES-381 G1; REVIEW381-beh H1, REVIEW381-ux HIGH-1): Greenhouse and Ashby ids are global, so a
 //      board that answers "not here" says only that the posting is not its own: a posting is closed only when the link's
 //      page (read then) shows a board (its embed, or an address of the posting itself), every board the page names was
@@ -331,10 +333,9 @@ async function confirmOn(deps: AppDeps, link: EmbeddedLink, board: string, ctx: 
  */
 async function greenhouseBoardAnswers(deps: AppDeps, board: string, ctx: ReadContext): Promise<boolean | { failed: PageJobRead }> {
   try {
-    const answer = await requireIngest(deps).http.getJson(`${GREENHOUSE_API}/${encodeURIComponent(board)}`, { signal: ctx.signal, allow: [404] });
-    return answer.status !== 404 && isRecord(answer.data);
+    // v39 GH (SP v39 PLAN G4): the one board check of every Greenhouse link read (ingest/boards/greenhouse.ts).
+    return await greenhouseBoardOwnAnswer(requireIngest(deps).http, board, ctx.signal);
   } catch (error) {
-    if (error instanceof IngestHttpError && (error.status === 404 || error.status === 410)) return false;
     return { failed: boardLinkFailure(error, ctx.signal, 'greenhouse') };
   }
 }
@@ -345,7 +346,8 @@ async function greenhouseBoardAnswers(deps: AppDeps, board: string, ctx: ReadCon
  * `<site>:<id>`, as a career page's ?gh_jid= is keyed). v381 FIX (SP v381 FIXES-381 G2; REVIEW381-beh H2): its Apply link
  * is always the board's own address of the posting (Greenhouse's absolute_url, on the company's site when the board puts
  * it there; Ashby's jobUrl), never the person's link, which is a key only (any path, subdomain or kept parameter of it
- * could otherwise become a shared job's Apply link).
+ * could otherwise become a shared job's Apply link). v39 GH (SP v39 PLAN G6): a Greenhouse posting whose absolute_url is on
+ * the company's site comes from the read with the board's embed form as its Apply link (adapters/greenhouse.ts).
  */
 export function embeddedRaw(raw: RawPosting, link: EmbeddedLink, posting: AddablePosting): RawPosting {
   const domain = registrableDomain(link.link);

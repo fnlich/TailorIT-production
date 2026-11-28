@@ -1,4 +1,6 @@
 import { assertOutboundAllowed, assertRedirectAllowed, crossOriginHeaders, MAX_REDIRECTS, OutboundRefusedError } from '../../core/http/outbound';
+import { isAddressRefused } from '../../core/http/reader/address'; // v39 FIX-P (beh-L2)
+import type { SiteAnswer, SiteTransport } from '../../core/http/reader/transport'; // v39 FIX-P (beh-L2)
 import { isRobotsExempt } from '../../core/http/robots-exemptions';
 import { neverReadPlatformOfHost } from './career/platforms'; // v38 FIX-C (D3)
 
@@ -122,6 +124,20 @@ export class HostHeldError extends IngestHttpError {
 const unsentFailures = new WeakSet<object>();
 
 /**
+ * v39 FIX-P (REVIEW39-beh L2): a `publicAddressOnly` read refused when its connection was to be made: the name resolves
+ * to an address that is not public (this machine, the local network, a cloud's metadata address: the site reader's
+ * check, core/http/reader/address.ts). Nothing was sent; never retried; nothing is recorded against the host.
+ */
+export class AddressRefusedReadError extends OutboundRefusedError {
+  readonly host: string;
+  constructor(host: string) {
+    super(`TailorIT reads nothing at ${host}: it does not resolve to public addresses only.`);
+    this.name = 'AddressRefusedReadError';
+    this.host = host;
+  }
+}
+
+/**
  * v37 LANE (SP v37 PLAN W7): whether a request failed without sending anything: its host or lane was held (and not by
  * its own answer), or its wait for the host's turn ran out or was stopped. Such a failure says nothing about the site
  * (robots.ts never keeps it as an unreachable robots.txt).
@@ -213,6 +229,15 @@ export interface GetJsonOptions {
   lastModified?: string | null;
   /** v30 S1-API: false skips the client's robots.txt check (the read of robots.txt itself). */
   robots?: boolean;
+  /**
+   * v39 FIX-P (REVIEW39-beh L2): an address a company's own page or setting names (Bullhorn's portal site: any host).
+   * The request, each redirect hop and the robots.txt read it asks for go out through the client's `siteTransport`, the
+   * site reader's way out, whose connect-time address check refuses a name that resolves to an address that is not
+   * public (AddressRefusedReadError, nothing sent). Absent: the client's fetch (names checked only: outbound.ts).
+   */
+  publicAddressOnly?: boolean;
+  /** v39 INT (C1): what the read is, in robots.txt's refusal ("this index query"); "this posting" when absent. */
+  robotsWhat?: string;
   /** v30 S1-API: told each answer's size and validators (a run counts its requests and bytes; a listing keeps its ETag). */
   meta?: (meta: HttpAnswerMeta) => void;
   /**
@@ -250,8 +275,16 @@ export interface IngestHttpOptions {
   maxTurnWaitMs?: number;
   /** v30 S1-API: the most bytes any answer is read to unless its request says otherwise (default: no cap). */
   maxBytes?: number | (() => number);
-  /** v30 S1-API: checks robots.txt before every read but `robots: false` ones (rejects with robots.ts RobotsRefusal). */
-  robots?: (url: URL, signal: AbortSignal | undefined) => Promise<void>;
+  /**
+   * v30 S1-API: checks robots.txt before every read but `robots: false` ones (rejects with robots.ts RobotsRefusal).
+   * v39 FIX-P (beh-L2): `publicAddressOnly`, the read's own (its robots.txt is read through `siteTransport` too).
+   */
+  robots?: (url: URL, signal: AbortSignal | undefined, what?: string, publicAddressOnly?: boolean) => Promise<void>; // v39 INT (C1): what
+  /**
+   * v39 FIX-P (beh-L2): the way out of a `publicAddressOnly` read (the site reader's transport: its connect-time address
+   * check; an e2e server's fixture transport). Absent: such a read is refused, nothing sent.
+   */
+  siteTransport?: () => SiteTransport;
   /**
    * v37 LANE (SP v37 PLAN W5): whose reads these are, read at each request: `interactive` for a person waiting (the API's
    * own client: Add job, the extension, Add by link, MCP add), whose turns go ahead of background ones on a lane.
@@ -415,6 +448,25 @@ export function isAwsWafCheck(headers: { get(name: string): string | null }): bo
   return /^(?:challenge|captcha)$/i.test((headers.get('x-amzn-waf-action') ?? '').trim());
 }
 
+/** v39 FIX-P (beh-L2): the most a `publicAddressOnly` read takes when neither it nor its client names a cap. */
+const GUARDED_MAX_BYTES = 8 * 1024 * 1024;
+
+/**
+ * v39 FIX-P (beh-L2): a site transport's answer as the fetch Response this client reads (its status, headers and body;
+ * the transport sends no body for a status other than 2xx). A body past the cap is refused (413), as textOf refuses one.
+ */
+function responseOfSite(answer: SiteAnswer, url: string, maxBytes: number): Response {
+  if (answer.tooLarge) throw new IngestHttpError(`${url} answered with more than ${maxBytes} bytes.`, 413, url);
+  const bytes = answer.body;
+  return {
+    status: answer.status,
+    ok: answer.status >= 200 && answer.status < 300,
+    headers: answer.headers,
+    body: bytes.length > 0 ? new Blob([new Uint8Array(bytes)]).stream() : null,
+    text: async () => bytes.toString('utf8'),
+  } as unknown as Response;
+}
+
 export function createIngestHttp(options: IngestHttpOptions): IngestHttp {
   const minInterval = () => (typeof options.minIntervalMs === 'function' ? options.minIntervalMs() : (options.minIntervalMs ?? 1000));
   const clientMaxBytes = () => (typeof options.maxBytes === 'function' ? options.maxBytes() : options.maxBytes);
@@ -473,13 +525,22 @@ export function createIngestHttp(options: IngestHttpOptions): IngestHttp {
     url: string,
     init: RequestInit,
     hop: { host: string; held: boolean },
-    rules: { allowHost?: (host: string) => boolean; robots: boolean; added: readonly string[]; signal?: AbortSignal; follow?: boolean },
+    rules: {
+      allowHost?: (host: string) => boolean;
+      robots: boolean;
+      added: readonly string[];
+      signal?: AbortSignal;
+      follow?: boolean;
+      /** v39 FIX-P (beh-L2): a publicAddressOnly read's way out (each hop's too), instead of the client's fetch. */
+      send?: (url: string, init: RequestInit) => Promise<Response>;
+    },
   ): Promise<Response> {
     const origin = new URL(url).origin;
     let current = url;
     let hopInit: RequestInit = { ...init, redirect: 'manual' };
+    const send = rules.send ?? doFetch; // v39 FIX-P (beh-L2)
     for (let count = 0; ; count += 1) {
-      const response = await doFetch(current, hopInit);
+      const response = await send(current, hopInit);
       const location = response.status >= 300 && response.status < 400 ? response.headers.get('Location') : null;
       if (!location || rules.follow === false) return response; // v38 ATS-C: followRedirects false answers it as it is
       await response.body?.cancel().catch(() => undefined);
@@ -503,7 +564,7 @@ export function createIngestHttp(options: IngestHttpOptions): IngestHttp {
       // The hop is a request of its own: robots.txt for its path, then its host's turn (held hosts refuse it). Their
       // refusals are the request's answer, never retried.
       try {
-        if (rules.robots && options.robots) await options.robots(next, rules.signal);
+        if (rules.robots && options.robots) await options.robots(next, rules.signal, undefined, rules.send !== undefined); // v39 FIX-P (beh-L2)
         await gate.takeTurn(next.host, {
           minIntervalMs: minInterval(),
           maxWaitMs: maxTurnWait,
@@ -559,7 +620,20 @@ export function createIngestHttp(options: IngestHttpOptions): IngestHttp {
       throw new OutboundRefusedError('robots.txt is skipped only for an address on the robots exemption list (core/http/robots-exemptions.ts).');
     }
     // robots.txt first (its own read says `robots: false`): a refusal sends nothing.
-    if (request.robots !== false && options.robots) await options.robots(parsed, signal);
+    if (request.robots !== false && options.robots) await options.robots(parsed, signal, request.robotsWhat, request.publicAddressOnly === true); // v39 INT (C1): what; v39 FIX-P (beh-L2)
+    // v39 FIX-P (beh-L2): a publicAddressOnly read goes out through the site reader's transport (its address check).
+    let send: ((url: string, init: RequestInit) => Promise<Response>) | undefined;
+    if (request.publicAddressOnly) {
+      const transport = options.siteTransport?.();
+      if (!transport) throw new OutboundRefusedError('This read needs the address-checked way out (siteTransport), which this client has none of.');
+      const cap = maxBytes ?? GUARDED_MAX_BYTES;
+      send = async (address, init) =>
+        responseOfSite(
+          await transport.get(address, { headers: Object.fromEntries(new Headers(init.headers).entries()), signal: init.signal ?? AbortSignal.timeout(options.timeoutMs), maxBytes: cap }),
+          address,
+          cap,
+        );
+    }
     // v30 S4: the request's own headers, never one the client sets itself: its identity always wins.
     const own = Object.entries(request.headers ?? {}).filter(([header]) => !OWN_HEADERS.test(header));
     const headers: Record<string, string> = {
@@ -595,6 +669,7 @@ export function createIngestHttp(options: IngestHttpOptions): IngestHttp {
             added,
             signal,
             follow: request.followRedirects, // v38 ATS-C
+            ...(send ? { send } : {}), // v39 FIX-P (beh-L2)
           });
           // A bot check, a 401 or a 403 is a stop (12 §9.4): the host is held, the request never retried.
           if (isBotCheck(response) || ((response.status === 401 || response.status === 403) && !allow.includes(response.status))) {
@@ -641,6 +716,12 @@ export function createIngestHttp(options: IngestHttpOptions): IngestHttp {
         } catch (error) {
           if (error instanceof IngestHttpError || error instanceof OutboundRefusedError) throw error;
           if (error !== null && typeof error === 'object' && hopRefusals.has(error)) throw error;
+          // v39 FIX-P (beh-L2): the address check refused the connection: nothing was sent (no retry, no record).
+          if (send && isAddressRefused(error)) {
+            const refused = new AddressRefusedReadError(hop.host);
+            unsentFailures.add(refused);
+            throw refused;
+          }
           if (signal?.aborted) throw abortError(signal);
           const problem = timeout.aborted
             ? `did not answer within ${Math.round(options.timeoutMs / 1000)} s`

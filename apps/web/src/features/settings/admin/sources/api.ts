@@ -63,6 +63,10 @@ export const SourceSettingsSchema = z.object({
   termsUrl: z.string().nullable().optional(),
   termsNote: z.string().nullable().optional(),
   termsCheckedAt: z.string().nullable().optional(),
+  // v39 WORK (SP v39 PLAN W3): a Workable job search company's account on apply.workable.com, when TailorIT knows it.
+  alsoOnWorkable: z.string().nullable().optional(),
+  // v39 FIX-W (SP v39 FIXES-39 D5): that Workable source (its id, name and whether it is on): the sheet's next step.
+  alsoOnWorkableSource: z.object({ id: z.number().int(), name: z.string(), enabled: z.boolean() }).nullable().optional(),
 });
 export type SourceSettings = z.infer<typeof SourceSettingsSchema>;
 

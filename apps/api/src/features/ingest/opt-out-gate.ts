@@ -1,4 +1,5 @@
 import { JOB_SOURCE_KIND_PLATFORM } from '@tailorit/shared';
+import { BOARD_DESCRIPTORS, type BoardDescriptor } from '@tailorit/shared/sourcing'; // v39 BULL
 import type { DbQueries } from '../../core/db/types';
 
 // v30 FIX-A (REV-SEC SEC-2, REV-BEH BEH-3; 11-database.md §5.4 "The opt-out", 12 §8.5, 13 §4 rule 6): a company's
@@ -7,7 +8,9 @@ import type { DbQueries } from '../../core/db/types';
 //   - its company (or the company that one was merged into) opts out, or
 //   - its board's alias ('<platform>:<board>', 'site:<host>') names a company that opts out: a source whose company_id
 //     is still empty (a validated board not run yet, an empty board) is caught by its board, or
-//   - (a career site) its host, or a domain above it, is on crawl_opt_outs.
+//   - (a career site) its host, or a domain above it, is on crawl_opt_outs;
+//   - v39 BULL: (a board kind whose boards live on their companies' own sites: BoardDescriptor.linkPath, Bullhorn's
+//     portal) its host (job_sources.host: the portal's site), or a domain above it, is on crawl_opt_outs.
 // The due queue never takes such a source (scheduler.ts dueSources), a run refuses it (service.ts run: Run now, the
 // worker, an import), turning it on refuses (PATCH enabled: 409) and the bulk actions skip it (enable, run now).
 //
@@ -29,6 +32,9 @@ export function sourceBoardAliasSql(s = 's'): string {
     ELSE (CASE ${s}.kind ${platforms} END) || ':' || lower(${board}) END)`;
 }
 
+/** v39 BULL: the board kinds whose boards live on their companies' own sites (their sources' host is that site). */
+export const SITE_BOARD_KINDS: readonly string[] = (BOARD_DESCRIPTORS as readonly BoardDescriptor[]).filter((board) => board.linkPath).map((board) => board.kind);
+
 /** SQL: whether the job_sources row `s` belongs to a company that opted out (see the top). */
 export function optedOutSourceSql(s = 's'): string {
   return `(EXISTS (SELECT 1 FROM companies oc WHERE oc.id = ${s}.company_id
@@ -37,7 +43,9 @@ export function optedOutSourceSql(s = 's'): string {
             WHERE oa.kind = 'board' AND oa.value = ${sourceBoardAliasSql(s)} AND oc.do_not_fetch)
        OR (${s}.kind = 'career_site' AND EXISTS (SELECT 1 FROM crawl_opt_outs oo
             WHERE lower(rtrim(btrim(${s}.config->>'host'), '.')) = oo.domain
-               OR lower(rtrim(btrim(${s}.config->>'host'), '.')) LIKE '%.' || oo.domain)))`;
+               OR lower(rtrim(btrim(${s}.config->>'host'), '.')) LIKE '%.' || oo.domain))
+       OR (${s}.kind IN (${SITE_BOARD_KINDS.map((kind) => `'${kind}'`).join(', ') || "''"}) AND EXISTS (SELECT 1 FROM crawl_opt_outs so
+            WHERE lower(rtrim(btrim(${s}.host), '.')) = so.domain OR lower(rtrim(btrim(${s}.host), '.')) LIKE '%.' || so.domain)))`; // v39 BULL
 }
 
 /** The ids among `ids` whose sources are opted out. */
