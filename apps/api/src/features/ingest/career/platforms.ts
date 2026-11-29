@@ -1,4 +1,12 @@
-import { boardDescriptorOfHost, LATER_BOARD_SOURCE_KINDS } from '@tailorit/shared/sourcing'; // v38 INT
+import {
+  boardDescriptorOfHost,
+  LATER_BOARD_SOURCE_KINDS,
+  NEVER_READ_BOARD_KINDS as SHARED_NEVER_READ_KINDS, // v391 ROBOTS (R-g)
+  neverReadReasonOf, // v391 ROBOTS (R-g)
+  type BoardDescriptor, // v391 ROBOTS
+  type BoardNeverReadReason, // v391 ROBOTS
+  type BoardSourceKind, // v391 ROBOTS
+} from '@tailorit/shared/sourcing'; // v38 INT
 
 // v30 FIX-A (REV-REQ REQ-5; docs/design/part2/12-job-sourcing.md §3.4): the employers on ATS platforms with no public
 // API (iCIMS, Oracle, SuccessFactors, Taleo, UKG, Teamtailor) are what career pages are for, so a host such a platform
@@ -79,48 +87,83 @@ export function isNewBoardKindHost(host: string): boolean {
  * descriptors' `posting.unreadable` is this map's (boards/successfactors.ts, phenom.ts and jobdiva.ts read it). Kept here
  * (shared imports only) so the ingest client, the site reader's two callers, Add source and the sources file ask one
  * rule with no import cycle.
+ * v391 ROBOTS (SP v391 PLAN R-g): derived from the shared descriptors' `neverRead` (@tailorit/shared/sourcing
+ * NEVER_READ_BOARD_KINDS is the same rule's list): a kind leaves both by its own descriptor alone.
  */
-export const NEVER_READ_BOARD_KINDS = {
-  successfactors: 'robots',
-  phenom: 'bot_check',
-  jobdiva: 'bot_check',
-  // v39 ATS (SP v39 PLAN "P"): robots.txt disallows Dover's job data (/api/), every page of a ClearCompany site and every
-  // page of UKG Ready's entertimeonline.com hosts.
-  dover: 'robots',
-  clearcompany: 'robots',
-  ukgready: 'robots',
-} as const satisfies Readonly<Record<string, 'robots' | 'bot_check' | 'needs_login'>>;
+export const NEVER_READ_BOARD_KINDS: Readonly<Partial<Record<BoardSourceKind, BoardNeverReadReason>>> = Object.freeze(
+  Object.fromEntries(SHARED_NEVER_READ_KINDS.map((kind) => [kind, neverReadReasonOf(kind)!])),
+);
 
 /** A platform TailorIT never reads: its kind, its name and the can't-read reason its links answer. */
 export interface NeverReadPlatform {
-  kind: keyof typeof NEVER_READ_BOARD_KINDS;
+  kind: BoardSourceKind;
   label: string;
-  reason: (typeof NEVER_READ_BOARD_KINDS)[keyof typeof NEVER_READ_BOARD_KINDS];
+  reason: BoardNeverReadReason;
 }
 
 /** The never-read platform a host (any case, a port or a trailing dot allowed) is one of, or null (see above). */
 export function neverReadPlatformOfHost(host: string): NeverReadPlatform | null {
   const owner = boardDescriptorOfHost(host);
-  if (!owner || !Object.hasOwn(NEVER_READ_BOARD_KINDS, owner.kind)) return null;
-  const kind = owner.kind as NeverReadPlatform['kind'];
-  return { kind, label: owner.label, reason: NEVER_READ_BOARD_KINDS[kind] };
+  const reason = owner?.neverRead; // v391 ROBOTS (R-g): the descriptor's rule (a test's board too)
+  if (!owner || !reason) return null;
+  return { kind: owner.kind as BoardSourceKind, label: owner.label, reason };
+}
+
+/**
+ * v391 ROBOTS (R-g): a never-read kind's reason, for its API descriptor (notReadPostings): its shared descriptor's
+ * `neverRead`. Throws for a kind that is read (a descriptor out of step with its API part fails at load).
+ */
+export function neverReadReasonOfBoard(board: BoardDescriptor): BoardNeverReadReason {
+  if (!board.neverRead) throw new Error(`The ${board.kind} board is read: it has no never-read reason.`);
+  return board.neverRead;
 }
 
 /** Why a platform is never read, in a few words (the refusal below). */
-const NEVER_READ_WHY: Record<NeverReadPlatform['reason'], string> = {
+const NEVER_READ_WHY: Record<BoardNeverReadReason, string> = {
   robots: 'its robots.txt asks every robot not to read any page',
   bot_check: 'it checks every visitor for robots',
+  needs_login: "its job sites need the employer's own login", // v391 ROBOTS: every reason a descriptor may give
 };
+
+/** The words of a host as an admin typed or stored it (lower case, no port, no trailing dot). */
+const hostWords = (host: string) => host.trim().toLowerCase().replace(/:\d+$/, '').replace(/\.+$/, '');
+
+/**
+ * The refusal of a page read on a host TailorIT never reads (a career site's page: career/read.ts), in an admin's words;
+ * null for any other host. v391 ROBOTS (R-h): the never-read half of careerSiteRefusalOfHost below.
+ */
+export function neverReadRefusalOfHost(host: string): string | null {
+  const platform = neverReadPlatformOfHost(host);
+  if (!platform) return null;
+  return `${hostWords(host)} is a ${platform.label} site, and TailorIT doesn't read ${platform.label}: ${NEVER_READ_WHY[platform.reason]}. It can't be a career site.`;
+}
 
 /**
  * The refusal of a career site on a host TailorIT never reads (Add source, a sources file, a run of one kept from before,
  * turning one on), in an admin's words; null for any other host.
+ * v391 ROBOTS (SP v391 PLAN R-h): and on the host of any board kind whose sources run (the kind reads its board itself),
+ * so a platform leaving the never-read rule (each one that does in v3.9.1 runs) never lets a career site there be added
+ * or turned on (migrations 0070, 0073 and 0075 turned those off). A links-only kind's host (Taleo, UKG Pro, Paycom: no
+ * source of theirs reads a board) may still be a career site, as v3.0's employers on those platforms were. An admin's
+ * career site kept ON on a v3.8 kind's host from before its kind (migrations 0065-0067 left those as they were) is not
+ * refused here at its runs: career/run.ts asks careerSiteRunRefusalOfHost.
  */
 export function careerSiteRefusalOfHost(host: string): string | null {
-  const platform = neverReadPlatformOfHost(host);
-  if (!platform) return null;
-  const name = host.trim().toLowerCase().replace(/:\d+$/, '').replace(/\.+$/, '');
-  return `${name} is a ${platform.label} site, and TailorIT doesn't read ${platform.label}: ${NEVER_READ_WHY[platform.reason]}. It can't be a career site.`;
+  const never = neverReadRefusalOfHost(host);
+  if (never) return never;
+  const owner = boardDescriptorOfHost(host);
+  if (!owner || !owner.row.runs) return null;
+  const label = owner.runLabel ?? owner.label;
+  return `${hostWords(host)} is a ${label} site: TailorIT reads it as ${label}, so it can't be a career site.`;
+}
+
+/**
+ * v391 ROBOTS (SP v391 PLAN R-h): the refusal of a career site's run (career/run.ts): a never-read host's always; another
+ * board kind's host's when the career site is off (Run now, a sources file's Test: one an admin never kept on). An
+ * admin's career site kept ON there from before its kind runs as before (v3.8's migrations kept those). Null otherwise.
+ */
+export function careerSiteRunRefusalOfHost(host: string, enabled: boolean): string | null {
+  return neverReadRefusalOfHost(host) ?? (enabled ? null : careerSiteRefusalOfHost(host));
 }
 
 /**

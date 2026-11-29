@@ -1,7 +1,7 @@
 import { isRefusedPageHost, isSiteHost, normalHost } from '../../job-reviews/hosts';
 import { registrableDomain } from '../../companies/domain';
 import { str } from '../adapters/common';
-import { IngestError } from '../types';
+import { SourceNeedsSettingError } from '../types';
 
 // v30 S5: a career_site source's config (job_sources.config): one host's career site (the source's name is the host).
 //   { "host": "careers.acme.com",          required: the host whose sitemaps and posting pages are read
@@ -47,7 +47,7 @@ function sitemapAddress(value: unknown, host: string): string | null {
 /** The config read and checked; throws IngestError when it names no readable host. */
 export function careerSiteConfigOf(config: Record<string, unknown>): CareerSiteConfig {
   const host = careerHostOfConfig(config);
-  if (!host) throw new IngestError('This career site names no host TailorIT may read. Edit the source and give its host (careers.example.org).');
+  if (!host) throw new SourceNeedsSettingError('This career site names no host TailorIT may read. Edit the source and give its host (careers.example.org).');
   const list = (value: unknown) => (Array.isArray(value) ? value : []).slice(0, CAREER_CONFIG_LIST_MAX);
   return {
     host,

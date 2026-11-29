@@ -75,6 +75,7 @@ export const CLEARCOMPANY_BOARD = defineBoard({
   lane: { key: 'clearcompany.lane', label: 'ClearCompany (all companies)', name: 'ClearCompany' },
   detail: (config) =>
     configWords(config, 'company') ? `Company ${configWords(config, 'company')} (${configWords(config, 'company')}.clearcompany.com)` : null,
+  neverRead: 'robots', // v391 ROBOTS (SP v391 PLAN R-g): never read: kept until its own reader lands
   examples: [
     {
       link: 'https://acmerobotics.clearcompany.com/careers/jobs/1a2b3c4d-5e6f-0a7b-8c9d-0e1f2a3b4c5d/apply?jr_id=0a1b2c3d4e5f60718293a4b5',

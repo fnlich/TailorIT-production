@@ -85,7 +85,9 @@ export type PostingAnswer =
  * `blocked` are try later, any other can't read), which fetchPosting throws as a PostingUnreadableError.
  */
 // v39 FIX-P (D3, D4): `noBoard`, the platform answered that the board does not exist (PostingUnreadableError.noBoard).
-export type PostingReadAnswer = PostingAnswer | { found: false; unreadable: JobVerifyReason; noBoard?: true };
+// v391 FIX-S (SP v391 FIXES-391 D4): `words`, the answer in words for the person who added the link
+// (PostingUnreadableError.words: a Dover link's job of another company's board).
+export type PostingReadAnswer = PostingAnswer | { found: false; unreadable: JobVerifyReason; noBoard?: true; words?: string };
 
 /**
  * Ashby boards' listings read, by board name in lower case, for callers that ask about several postings of one board:
@@ -195,7 +197,11 @@ export interface ApiBoardDescriptor<K extends BoardSourceKind = BoardSourceKind>
   readonly readKind?: NewReadKind;
   /** The terms a new source records (sources.ts KIND_TERMS); absent: unchecked, never run until an admin records them. */
   readonly terms?: KindTerms;
-  /** It reads no outside host: robots.txt does not apply (sources.ts NO_ROBOTS_KINDS). */
+  /**
+   * Its sources' robots.txt verdict is `not_applicable` (sources.ts NO_ROBOTS_KINDS): its reads ask no source-wide
+   * robots.txt (Workday's one-posting kind asks each tenant's itself). v391 ROBOTS (R-e): a kind that reads its API alone
+   * needs no flag (./index.ts BOARD_NO_ROBOTS_KINDS derives it from its shared part's `readsApiOnly`).
+   */
   readonly noRobots?: boolean;
   /** The settings a sources file carries (source-transfer.ts TRANSFER_CONFIG_KEYS); absent: never exported. */
   readonly transferKeys?: readonly string[];
@@ -214,6 +220,23 @@ export interface ApiBoardDescriptor<K extends BoardSourceKind = BoardSourceKind>
   readonly hostOf?: (config: Record<string, unknown>) => string | null;
   /** Its reads of one posting. */
   readonly posting?: BoardPostingReads;
+  /**
+   * v391 DOVER (SP v391 PLAN K-dover, K11): the settings a source of this kind learns from one of its postings (Dover's
+   * company id: no link names it), read once when an admin types a posting's link in Add source's field (router.ts
+   * fieldSource); null when the read names none. Throws as the kind's reads throw. Only LEARNT_CONFIG_KEYS are kept.
+   */
+  readonly learnSourceConfig?: (http: IngestHttp, ref: PostingRef, signal: AbortSignal) => Promise<Record<string, unknown> | null>;
+  /**
+   * v391 FIX-S (SP v391 FIXES-391 D4): the config key that records how a source learnt what a read taught it (Dover's
+   * `clientIdFrom`): `link` (a person's link), `extension`, `import` (jobs/add/board-link.ts), `add_source` (router.ts
+   * learntOfPostingLink) or `run` (the kind's own run). Written with what was learnt, never alone; a LEARNT_CONFIG_KEYS key.
+   */
+  readonly learntFromKey?: string;
+  /**
+   * v391 FIX-S (SP v391 FIXES-391 D4, D9 ux-M1): the words for a posting's link whose read names another board than the
+   * source it is typed for (a Dover job of another company's id): Add source's and an edit's refusal.
+   */
+  readonly otherBoardWords?: string;
   // v39 FIX-W (SP v39 FIXES-39 D1): WORK's per-kind `linkSourcesWait` is gone: a source a link's read makes or finds, of
   // any board kind, waits for an admin (jobs/add/board-link.ts markFoundByLink).
 }

@@ -19,7 +19,7 @@ import { settleLegacyJob } from './legacy';
 import { TRY_LATER_REASONS } from './verdict'; // v37 CLOSED (C1): the verdict's try-later reasons (legacy.ts's set)
 import { outsideWorkPaused } from './pause';
 import { settleRecheckRead } from './recheck'; // v37 CLOSED (C1): the re-check's verdict
-import { addJobByLink, isAddableLink } from './pipeline';
+import { addJobByLink, isAddableLink, verifyJob } from './pipeline'; // v391 ROBOTS (R-i): verifyJob
 import { settleImportLink } from './import-pipeline'; // v35 IMPORT
 import { recordQueueOutcome, repairImportRows, type QueueOutcome } from './import-store'; // v35 IMPORT; v35 FIX-STORE: repairImportRows
 import type { DbQueries } from '../../../core/db/types'; // v35 FIX-STORE
@@ -59,7 +59,7 @@ import { laneKeyOf, laneSql } from '../../ingest/hosts'; // v37 LANE (W8): Workd
  * or a browser said, read now: legacy.ts) and `recheck` (a job read from its page, read again: recheck.ts), each for
  * one job (for_job_id).
  */
-export type LinkQueueOrigin = 'admin' | 'import' | 'sheets' | 'ft_lake' | 'legacy' | 'recheck';
+export type LinkQueueOrigin = 'admin' | 'import' | 'sheets' | 'ft_lake' | 'legacy' | 'recheck' | 'extension'; // v391 AUTO: `extension`
 
 /** How long a claimed link is the pass's before another pass may take it again (at least; see linkQueueLeaseMs). */
 export const LINK_QUEUE_LEASE_MS = 10 * MINUTE_MS;
@@ -100,7 +100,9 @@ const BACKGROUND_ORIGINS = ['legacy', 'recheck'] as const;
  * v31 FIX-LINK (BEH-5): the origins of an import's run, which queue only a link with no read lately. v35 IMPORT (H5): the
  * free_tailor lake's only: an admin's file or sheet import queues every row (import-store.ts), so a known job is reposted.
  */
-const RUN_ORIGINS: ReadonlySet<LinkQueueOrigin> = new Set(['ft_lake']);
+// v391 AUTO (SP v391 PLAN X-d): and the extension's automatic adds (autofill/auto-add.ts): a link read lately is not
+// queued again for them either.
+const RUN_ORIGINS: ReadonlySet<LinkQueueOrigin> = new Set(['ft_lake', 'extension']);
 /** Rows one insert writes. */
 const INSERT_CHUNK = 500;
 /** The refused links an answer names (the rest are counted only). */
@@ -350,13 +352,19 @@ export function attemptsOf(deps: Pick<AppDeps, 'db' | 'config' | 'log' | 'now' |
  * the import's. Any other row as claimed.
  */
 async function currentOf(deps: AppDeps, row: DueRow): Promise<DueRow> {
-  if (row.origin !== 'ft_lake') return row;
+  if (!NOBODYS_ORIGINS.has(row.origin)) return row; // v391 AUTO: an extension's report too
   const now = await deps.db.one<Pick<DueRow, 'origin' | 'details' | 'source_id' | 'added_by' | 'import_id'>>(
     'SELECT origin, details, source_id, added_by, import_id FROM job_link_queue WHERE id = ?',
     [row.id],
   );
   return now && now.origin !== row.origin ? { ...row, ...now } : row;
 }
+
+/**
+ * v391 AUTO: the origins of a link queued for nobody (the free_tailor lake's, the extension's automatic adds): an admin's
+ * import takes such a row over while it waits (import-store.ts queueRows), so a claimed one is read as it is now.
+ */
+export const NOBODYS_ORIGINS: ReadonlySet<LinkQueueOrigin> = new Set(['ft_lake', 'extension']);
 
 /** v381 FIX (REVIEW381-beh L3): PostgreSQL's deadlock and serialization failure codes (40P01, 40001). */
 const DB_CONFLICT_CODES: ReadonlySet<string> = new Set(['40P01', '40001']);
@@ -394,6 +402,19 @@ function forgetConflict(deps: AppDeps, id: number): void {
   QUICK_TRIED.get(deps)?.delete(id);
 }
 
+/**
+ * v391 ROBOTS (SP v391 PLAN R-i): the account whose own job `jobId` is (a job only its adder sees, with its Couldn't
+ * verify note), or null for any other job (a shared one: the page re-checks' and the approvals').
+ */
+async function ownJobOwner(deps: Pick<AppDeps, 'db'>, jobId: number): Promise<string | null> {
+  const row = await deps.db.one<{ owner_user_id: string }>(
+    `SELECT j.owner_user_id FROM jobs j WHERE j.id = ? AND j.owner_user_id IS NOT NULL AND j.superseded_by IS NULL
+       AND EXISTS (SELECT 1 FROM job_verifications v WHERE v.job_id = j.id)`,
+    [jobId],
+  );
+  return row?.owner_user_id ?? null;
+}
+
 /** Reads one claimed link and writes its result (or puts it back for a later try). */
 async function settle(deps: AppDeps, claimed: DueRow): Promise<void> {
   const row = await currentOf(deps, claimed); // v35 FIX-STORE (D2)
@@ -407,6 +428,8 @@ async function settle(deps: AppDeps, claimed: DueRow): Promise<void> {
   let until: string | null = null;
   let conflict = false; // v381 FIX (L3): the read lost to a deadlock or a serialization failure, read again soon
   try {
+    // v391 ROBOTS (SP v391 PLAN R-i): a re-check of a person's own job (below).
+    const owner = row.origin === 'recheck' && row.for_job_id !== null ? await ownJobOwner(deps, Number(row.for_job_id)) : null;
     if (row.origin === 'legacy' && row.for_job_id !== null) {
       // v31 LINK2: a job stored before v3.1 from what a row or a browser said (legacy.ts). v31 FIX-LINK (BEH-3): a
       // failure for now settles nothing until the last try.
@@ -415,6 +438,15 @@ async function settle(deps: AppDeps, claimed: DueRow): Promise<void> {
       reason = outcome.reason;
       jobId = outcome.jobId;
       until = outcome.until ?? null; // v37 INT-A: a paused read's try given back (as the other origins')
+    } else if (owner !== null) {
+      // v391 ROBOTS (SP v391 PLAN R-i): a person's own job TailorIT could not read (robots-pass.ts re-opened its "Blocks
+      // robots" note: its platform's robots.txt is no longer asked) is read again as its Retry read reads it, quietly (the
+      // person asked nothing: no notice); a read that fails for now is tried again as any queued read.
+      const outcome = await verifyJob(deps, Number(row.for_job_id), { id: owner, admin: false }, owner);
+      state = outcome.state;
+      reason = outcome.reason;
+      jobId = outcome.jobId;
+      until = outcome.pause?.until ?? null;
     } else if (row.origin === 'recheck' && row.for_job_id !== null) {
       // v31 LINK2: a job read from its page, read again (recheck.ts).
       const checked = await settleRecheckRead(deps, Number(row.for_job_id), row.url);
@@ -427,8 +459,10 @@ async function settle(deps: AppDeps, claimed: DueRow): Promise<void> {
         reason = 'unavailable';
         until = checked.until ?? null;
       }
-    } else if (row.origin === 'ft_lake') {
-      const outcome = await addJobByLink(deps, { url: row.url, userId: null, origin: 'ft_lake', timeoutMs: constantsOf(deps).get('LINK_QUEUE_READ_TIMEOUT_MS') });
+    } else if (row.origin === 'ft_lake' || row.origin === 'extension') {
+      // v391 AUTO (SP v391 PLAN X-d): an extension's automatic add is read as the lake's link is: with no person (the job
+      // lake only; an unreadable or closed link keeps nothing), its board's source found by the extension.
+      const outcome = await addJobByLink(deps, { url: row.url, userId: null, origin: row.origin, timeoutMs: constantsOf(deps).get('LINK_QUEUE_READ_TIMEOUT_MS') });
       state = outcome.state;
       reason = outcome.reason;
       jobId = outcome.jobId;

@@ -19,6 +19,7 @@ import { factsAtIngest } from './facts';
 import { findFuzzyMatch, logFuzzyMatch, NOT_SAME_BOARD_SQL, notSameBoardParams, placeKeyOf } from './fuzzy';
 import { addJobKeys, atsBoardOf, jobOfKeys, keysOfAddress, tidyKeys, type JobKey } from './keys';
 import { handOffHiringOrganization } from './career/handoff'; // v30 S5
+import { keepPostingQuestions } from './questions'; // v391 DOVER
 import {
   MIN_TEXT_FOR_DEDUPE,
   normalizePosting,
@@ -729,6 +730,7 @@ export function createIngestStore(db: DbClient, deps?: AppDeps): IngestStore {
       await updateLink(linkOf, linked.id, sourceHash, now, missingSince);
       await settleLiveness(t, linked.id, now, counts);
       if (live) await clearHoldIfListed(t, source, linked.id, now, effects);
+      if (!owner && raw.questions?.length) await keepPostingQuestions(db, linked.id, source.kind, raw.questions, now); // v391 DOVER
       touched.add(linked.id);
       effects.facts.add(linked.id);
       counts.updated += 1;
@@ -771,6 +773,7 @@ export function createIngestStore(db: DbClient, deps?: AppDeps): IngestStore {
     }
     await settleLiveness(t, jobId, now, counts);
     if (live && duplicate) await clearHoldIfListed(t, source, jobId, now, effects);
+    if (!owner && raw.questions?.length) await keepPostingQuestions(db, jobId, source.kind, raw.questions, now); // v391 DOVER
     touched.add(jobId);
     effects.facts.add(jobId);
   }

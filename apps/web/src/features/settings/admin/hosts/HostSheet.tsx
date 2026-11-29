@@ -35,6 +35,8 @@ import {
   paceText,
   platformOf,
   releaseNeedsWarning,
+  robotsPolicyText, // v391 ROBOTS
+  robotsUnreadText, // v391 FIX-U
   rowSourcesText,
 } from './hosts';
 
@@ -64,6 +66,7 @@ export function HostDetails({ host, now, onShowSources }: { host: AdminHost; now
   const robots = host.robots;
   const lane = isLaneRow(host);
   const paused = lanePaused(host, now);
+  const policy = robotsPolicyText(host); // v391 ROBOTS
   return (
     <div className="flex flex-col gap-6" data-host-details={host.host}>
       <section aria-labelledby="host-pace">
@@ -107,9 +110,9 @@ export function HostDetails({ host, now, onShowSources }: { host: AdminHost; now
         <h3 id="host-robots" className="text-[11px] leading-4 font-semibold tracking-[0.06em] text-subtle-foreground uppercase">
           robots.txt
         </h3>
-        {lane ? (
-          <p className="mt-2 text-sm text-muted-foreground">{`Each ${platformOf(host)} site keeps its own robots.txt: open the site's row.`}</p>
-        ) : robots ? (
+        {/* v391 ROBOTS (SP v391 PLAN R0, R-l): a job platform's API asks no robots.txt; its pages do (Workday's, every request). */}
+        {policy && <p className="mt-2 text-sm text-muted-foreground">{policy}</p>}
+        {lane ? null : robots ? (
           <>
             <dl className="mt-1 divide-y divide-divider-soft">
               <Fact label="Status">
@@ -147,7 +150,7 @@ export function HostDetails({ host, now, onShowSources }: { host: AdminHost; now
             )}
           </>
         ) : (
-          <p className="mt-2 text-sm text-muted-foreground">Not read yet.</p>
+          <p className="mt-2 text-sm text-muted-foreground">{robotsUnreadText(host) /* v391 FIX-U (ux-L1) */}</p>
         )}
       </section>
     </div>

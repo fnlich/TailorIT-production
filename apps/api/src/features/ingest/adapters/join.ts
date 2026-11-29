@@ -6,7 +6,7 @@ import { withCompanyFacts } from '../boards/company';
 import type { CompanyFacts } from '../boards/types';
 import { pageJobPosting, placeOfParts } from '../career/jsonld';
 import type { IngestHttp } from '../http';
-import { IngestError, SourceNotFoundError, type FetchFailure, type RawPosting, type RawSalary } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type FetchFailure, type RawPosting, type RawSalary } from '../types';
 import { arrangementOf, isRecord, num, periodOf, records, str, type Json } from './common';
 import { defineAdapter } from './define';
 import { runListedReads } from './listed-reads';
@@ -38,7 +38,7 @@ export const JOIN_PAGE_MAX_BYTES = 4 * 1024 * 1024;
 /** A source's company on Join.com, or the plain refusal for a config that names none. */
 export function joinCompanyOfSource(config: Record<string, unknown>): string {
   const company = joinCompanyOf(str(config.company) ?? '');
-  if (!company) throw new IngestError('This source names no Join.com company (join.com/companies/<name>). Edit the source and add it.');
+  if (!company) throw new SourceNeedsSettingError('This source names no Join.com company (join.com/companies/<name>). Edit the source and add it.');
   return company;
 }
 

@@ -358,6 +358,7 @@ function AddJobFlow({ onClose, onOpenJob, focusOnStart }: { onClose: () => void;
         <Field label={ADD_JOB_COPY.companyLabel} required hint={ADD_JOB_COPY.companyHint} error={companyError}>
           <Input
             ref={companyRef}
+            className={PHONE_TALL} // v391 FIX-U: 44 px on a phone
             value={company}
             maxLength={DETAIL_LIMITS.company}
             autoComplete="organization"
@@ -430,6 +431,7 @@ function AddJobFlow({ onClose, onOpenJob, focusOnStart }: { onClose: () => void;
           autoComplete="off"
           spellCheck={false}
           leading={<LinkSimpleIcon size={16} aria-hidden="true" />}
+          className={PHONE_TALL} // v391 FIX-U: 44 px on a phone
           readOnly={add.isPending}
           onChange={(event) => {
             setLink(event.target.value);
@@ -553,9 +555,25 @@ function OutcomeNotice({ view, also = null }: { view: AddOutcomeView; also?: str
   );
 }
 
-/** The page's "Add job" button and its dialog. */
-export function AddJobButton({ onOpenJob, className }: { onOpenJob: (jobId: number) => void; className?: string }) {
+/**
+ * The page's "Add job" button and its dialog. v391 FIX-U (SP v391 FIXES-391 D9): `onOpenChange` tells the page while the
+ * dialog is open (Jobs keeps its job sheet shut meanwhile: a window narrowed with the dialog open no longer draws the
+ * job over it).
+ */
+export function AddJobButton({
+  onOpenJob,
+  className,
+  onOpenChange,
+}: {
+  onOpenJob: (jobId: number) => void;
+  className?: string;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const [open, setOpen] = useState(false);
+  const change = (next: boolean) => {
+    setOpen(next);
+    onOpenChange?.(next);
+  };
   // v35 FIX-WEB: the latest import read before the dialog opens (the dialog opens on its results at once).
   useLatestImport();
   // v31 FIX-JOBS (REV-UX UX-3): the dialog has no trigger of its own (it is controlled), so Cancel, Escape and ×
@@ -566,13 +584,13 @@ export function AddJobButton({ onOpenJob, className }: { onOpenJob: (jobId: numb
       <Button
         ref={button}
         icon={<PlusIcon size={16} weight="bold" />}
-        onClick={() => setOpen(true)}
-        className={className}
+        onClick={() => change(true)}
+        className={className ? `${PHONE_TALL} ${className}` : PHONE_TALL} // v391 FIX-U: 44 px on a phone
         data-add-job-button=""
       >
         {ADD_JOB_COPY.add}
       </Button>
-      <AddJobDialog open={open} onOpenChange={setOpen} onOpenJob={onOpenJob} finalFocus={button} />
+      <AddJobDialog open={open} onOpenChange={change} onOpenJob={onOpenJob} finalFocus={button} />
     </>
   );
 }

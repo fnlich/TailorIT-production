@@ -78,6 +78,7 @@ export const PHENOM_BOARD = defineBoard({
     name: 'Phenom',
   },
   detail: (config) => (configWords(config, 'tenant') ? `Phenom site ${configWords(config, 'tenant')}.phenompro.com` : null),
+  neverRead: 'bot_check', // v391 ROBOTS (SP v391 PLAN R-g): never read: a bot check guards every page
   examples: [
     {
       link: 'https://acmerobotics.phenompro.com/us/en/job/R-204811/Senior-Robotics-Engineer-Remote-US?utm_source=LinkedIn&src=JB-10120',

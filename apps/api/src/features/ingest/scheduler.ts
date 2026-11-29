@@ -1,4 +1,5 @@
 import { newReadsAllowed, type NewReadKind } from '../../core/http/identity';
+import { robotsAppliesTo } from '../../core/http/robots-exemptions'; // v391 ROBOTS (R0, R-c)
 import { robotsForHost, type RobotsReadContext } from '../../core/http/reader/robots'; // v30 FIX-A (SEC-7)
 import { defaultSiteTransport } from '../../core/http/reader/transport'; // v30 FIX-A (SEC-7)
 import { constantsOf } from '../../core/constants/index';
@@ -10,7 +11,7 @@ import { BOARD_NEW_READ_KIND_OF } from './boards/index'; // v38 FRAME
 import { HostHeldError, nothingSent, type IngestHttp } from './http';
 import { createHostGate, createRobotsStore, laneSql, onLaneSql, sameLaneSql } from './hosts'; // v30 FIX-A (SEC-7); v37 LANE; v37 FIX-LANE (any lane)
 import { hostRobots, robotsVerdict, type StoredRobots } from './robots';
-import { toSourceRecord, type SourceRow } from './sources';
+import { NO_ROBOTS_KINDS, toSourceRecord, type SourceRow } from './sources'; // v391 ROBOTS (R-e): NO_ROBOTS_KINDS
 import { SCHEDULED_KINDS, type SourceKind } from './types';
 import { careerPagesOn } from './career/switch'; // v30 S5
 import { optedOutSourceSql, SITE_BOARD_KINDS } from './opt-out-gate'; // v30 FIX-A; v39 FIX-P (beh-L2): SITE_BOARD_KINDS
@@ -336,11 +337,25 @@ export async function refreshRobotsStatuses(
       limit: options.limit ?? ROBOTS_REFRESH_BATCH,
     },
   );
+  let written = 0;
+  // v391 ROBOTS (SP v391 PLAN R0, R-e): a source of a kind that reads its API alone asks no robots.txt: `not_applicable`,
+  // nothing read (migration 0077 wrote it on the rows of before; new sources are made so: NO_ROBOTS_KINDS).
+  const platform = rows.filter((row) => NO_ROBOTS_KINDS.includes(row.kind));
+  if (platform.length > 0) {
+    written += (
+      await db.run(
+        `UPDATE job_sources SET robots_status = 'not_applicable', robots_checked_at = CAST(@at AS timestamptz)
+         WHERE id = ANY(CAST(string_to_array(@ids, ',') AS bigint[]))`,
+        { at, ids: platform.map((row) => row.id).join(',') },
+      )
+    ).changes;
+  }
   // A host's sources by the identity that reads them: a new kind's with BOT_USER_AGENT, today's with today's; a career
   // site's through the site reader's transport (v30 FIX-A, SEC-7). v39 FIX-P (REVIEW39-beh L2): so is a board's on its
   // company's own site (SITE_BOARD_KINDS: Bullhorn's portal), whose host any link may name.
   const byHost = new Map<string, { host: string; client: IngestHttp; site: boolean; sources: SourceRow[] }>();
   for (const row of rows) {
+    if (platform.includes(row)) continue; // v391 ROBOTS (R-e)
     const site = row.kind === 'career_site' || SITE_BOARD_KINDS.includes(row.kind);
     const fresh = NEW_READ_KIND_OF[row.kind] !== undefined;
     const key = `${site ? 'site' : fresh ? 'new' : 'v20'} ${row.host!}`;
@@ -349,7 +364,6 @@ export async function refreshRobotsStatuses(
     byHost.set(key, group);
   }
   let careerRobots = options.careerRobots ?? null;
-  let written = 0;
   for (const { host, client, site, sources } of byHost.values()) {
     if (options.signal?.aborted) break;
     let robots: Pick<StoredRobots, 'status' | 'rules'>;
@@ -372,11 +386,16 @@ export async function refreshRobotsStatuses(
     for (const row of sources) {
       const source = toSourceRecord(row);
       const adapter = ADAPTERS[source.kind];
-      const paths = adapter && isDefinedAdapter(adapter) ? adapter.robotsPaths?.(source) : undefined;
+      const listed = adapter && isDefinedAdapter(adapter) ? adapter.robotsPaths?.(source) : undefined;
+      // v391 ROBOTS (SP v391 PLAN R0, R-c): a path that is a request to the platform's job data API asks no robots.txt
+      // (core/http/robots-exemptions.ts robotsAppliesTo): only the others are judged; none left, `not_applicable`.
+      const paths = listed?.filter((path) => robotsAppliesTo(`https://${host}${path}`));
       const verdict =
         !paths
           ? 'unchecked'
-          : ({ allowed: 'allowed', disallowed: 'disallowed', unreachable: 'error' } as const)[robotsVerdict(robots, paths)];
+          : paths.length === 0
+            ? 'not_applicable'
+            : ({ allowed: 'allowed', disallowed: 'disallowed', unreachable: 'error' } as const)[robotsVerdict(robots, paths)];
       verdicts.set(verdict, [...(verdicts.get(verdict) ?? []), source.id]);
     }
     for (const [verdict, ids] of verdicts) {

@@ -1,6 +1,6 @@
 import { PHENOM_BOARD } from '@tailorit/shared/sourcing';
 import { phenomAdapter } from '../adapters/not-read';
-import { NEVER_READ_BOARD_KINDS } from '../career/platforms'; // v38 FIX-C
+import { neverReadReasonOfBoard } from '../career/platforms'; // v391 ROBOTS (R-g): the descriptor's rule
 import { notReadPostings } from './not-read';
 import type { ApiBoardDescriptor } from './types';
 
@@ -19,5 +19,5 @@ export const PHENOM: ApiBoardDescriptor<'phenom'> = {
   board: PHENOM_BOARD,
   adapter: phenomAdapter,
   terms: { status: 'allowed_with_conditions', url: null, note: PHENOM_TERMS_NOTE },
-  posting: notReadPostings('phenom', NEVER_READ_BOARD_KINDS.phenom), // v38 FIX-C (D3): the one never-read rule
+  posting: notReadPostings('phenom', neverReadReasonOfBoard(PHENOM_BOARD)), // v38 FIX-C (D3): the one never-read rule; v391 ROBOTS (R-g): the descriptor's
 };

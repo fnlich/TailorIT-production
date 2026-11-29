@@ -306,15 +306,16 @@ async function queueRows(
     // v35 FIX-STORE (the final review's D2): a link the free_tailor lake queued and has not read yet becomes this
     // import's (its origin, source and who queued it): the lake's read (addJobByLink) never writes an import row's
     // result. Every other open row keeps its own; a link read already (done) gets a row of its own.
+    // v391 AUTO: so does a link the extension reported for nobody (origin `extension`, queue.ts NOBODYS_ORIGINS).
     const inserted = await t.all<{ id: number; url_key: string }>(
       `INSERT INTO job_link_queue(url, url_key, host, origin, batch_id, source_id, added_by, next_at, created_at, details, user_id, grant_id, import_id)
        VALUES ${chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}
        ON CONFLICT (url_key, (COALESCE(for_job_id, 0)), (COALESCE(user_id, ''))) WHERE state <> 'done'
        DO UPDATE SET details = COALESCE(job_link_queue.details, excluded.details),
          import_id = COALESCE(job_link_queue.import_id, excluded.import_id),
-         origin = CASE WHEN job_link_queue.origin = 'ft_lake' THEN excluded.origin ELSE job_link_queue.origin END,
-         source_id = CASE WHEN job_link_queue.origin = 'ft_lake' THEN excluded.source_id ELSE job_link_queue.source_id END,
-         added_by = CASE WHEN job_link_queue.origin = 'ft_lake' THEN excluded.added_by ELSE job_link_queue.added_by END
+         origin = CASE WHEN job_link_queue.origin IN ('ft_lake', 'extension') THEN excluded.origin ELSE job_link_queue.origin END,
+         source_id = CASE WHEN job_link_queue.origin IN ('ft_lake', 'extension') THEN excluded.source_id ELSE job_link_queue.source_id END,
+         added_by = CASE WHEN job_link_queue.origin IN ('ft_lake', 'extension') THEN excluded.added_by ELSE job_link_queue.added_by END
        RETURNING id, url_key`,
       chunk.flatMap((row) => {
         const details = cleanDetails(row.details);

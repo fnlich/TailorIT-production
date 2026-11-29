@@ -38,7 +38,7 @@ import { validationFailed } from '../../core/http/errors';
 import { API_BOARDS, apiBoardOf, BOARD_KIND_TERMS, BOARD_NO_ROBOTS_KINDS, boardSourceHost, type KindTerms } from './boards/index'; // v38 FRAME: the board registry; v39 FIX-P: API_BOARDS
 import type { ApiBoardDescriptor } from './boards/types'; // v39 FIX-P (beh-L4)
 import { laneSql, onLaneSql } from './hosts'; // v37 INT-B (LANE W1 + TRANSFER T3); v37 INT-2b: every lane
-import { neverReadPlatformOfHost } from './career/platforms'; // v38 FIX-C (D3)
+import { careerSiteRefusalOfHost, neverReadPlatformOfHost } from './career/platforms'; // v38 FIX-C (D3); v391 ROBOTS (R-h): careerSiteRefusalOfHost
 import { runEmbeddedSites } from './embedded-boards'; // v381 EMBED (E5); v381 FIX (ux-L2, beh-L5): this run's sites
 import {
   RUN_STATUSES,
@@ -300,6 +300,8 @@ export const termsParams = (status: string | null | undefined): { status: string
 /**
  * Kinds that read no outside host: robots.txt does not apply (12 §1: keyed APIs are `not_applicable` too). v38 FRAME: and
  * every board kind whose descriptor says so (Workday's one-posting kind: each posting's read asks its tenant's robots.txt).
+ * v391 ROBOTS (SP v391 PLAN R0, R-e): and every kind that reads its API alone (boards/index.ts BOARD_NO_ROBOTS_KINDS):
+ * TailorIT requests a platform's job data API without its robots.txt (a kind that reads pages too keeps its verdict).
  */
 export const NO_ROBOTS_KINDS: readonly string[] = [
   'ft_lake',
@@ -458,6 +460,8 @@ export const SourceRunSummarySchema = z.object({
   deactivated: z.number().int(),
   failed: z.number().int(),
   error: z.string().nullable(),
+  /** v391 FIX-U (ux-L8): its error code (job_source_runs.error_code): the sheet's Last run says a needs_setting run's words. */
+  errorCode: z.string().nullable().optional(),
 });
 export type SourceRunSummary = z.infer<typeof SourceRunSummarySchema>;
 
@@ -593,6 +597,7 @@ function toRunSummary(row: RunRow): SourceRunSummary {
     deactivated: row.deactivated ?? 0,
     failed: row.failed ?? 0,
     error: row.error,
+    errorCode: row.error_code, // v391 FIX-U (ux-L8)
   };
 }
 
@@ -725,6 +730,8 @@ function toAdminRow(row: ListedRow, at: string, waiting: JobSourceWaiting | null
     enabledAt: source.enabledAt ?? null,
     enabledBy: source.enabledAt ? (row.enabled_by_email ?? null) : null,
     waitingForAdmin: isWaitingForAdmin(source),
+    // v391 FIX-S (SP v391 FIXES-391 D4): what it learnt by itself and how (a Dover company's id), for the admin to check.
+    learnt: apiBoardOf(source.kind)?.board.learntWords?.(source.config)?.slice(0, 400) ?? null,
   };
 }
 
@@ -962,6 +969,8 @@ const SKIP_WORDS = {
   import: 'An import is not a source: Admin › Import lists it.',
   /** v38 FIX-C (SP v38 FIXES-38 D3): a career site on a host TailorIT never reads (SuccessFactors, Phenom, JobDiva). */
   never_read: "TailorIT doesn't read this platform, so this career site can't be turned on.",
+  /** v391 ROBOTS (SP v391 PLAN R-h): a career site on the host of a board kind whose sources run (its kind reads it). */
+  board_host: "This site is a job platform's, read as its own kind, so this career site can't be turned on.",
 } as const;
 
 /**
@@ -1003,6 +1012,7 @@ export async function bulkSources(
       if (UNRUN_KINDS.includes(source.kind)) skip('never_run');
       else if (source.enabled) skip('already_enabled');
       else if (source.kind === 'career_site' && neverReadPlatformOfHost(source.host ?? '')) skip('never_read'); // v38 FIX-C (D3)
+      else if (source.kind === 'career_site' && careerSiteRefusalOfHost(source.host ?? '')) skip('board_host'); // v391 ROBOTS (R-h)
       else chosen.push(id);
     } else if (body.action === 'disable') {
       if (!source.enabled) skip('already_disabled');

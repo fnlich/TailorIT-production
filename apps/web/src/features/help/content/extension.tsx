@@ -48,6 +48,11 @@ function Fill() {
         Sensitive answers are never sent to AI.
       </li>
       <li>On a job page it can add the job to TailorIT and save it to your Job Tracker.</li>
+      {/* v391 FIX-U (SP v391 FIXES-391 D9, ux-L2): the extension's automatic add (the owner's v3.9.1 request), and how to stop it. */}
+      <li>
+        When you open a job posting on a platform TailorIT reads, the extension sends its address so TailorIT adds the job to
+        Jobs for everyone (not to your Job Tracker). Turn it off in the extension&apos;s options (<Ui>Job postings</Ui>).
+      </li>
       <li>With your permission it signs in to job sites with the sign-in you saved in Autofill › Job-site sign-in.</li>
     </Bullets>
   );
@@ -90,7 +95,7 @@ export const EXTENSION_SECTION: GuideSection = {
   keywords: ['extension', 'browser', 'autofill', 'auto-apply'],
   topics: [
     { id: 'ext-install', title: 'Install and connect', keywords: ['pair', 'connect', 'install'], Body: Install },
-    { id: 'ext-fill', title: 'Filling applications', keywords: ['fill', 'form'], Body: Fill },
+    { id: 'ext-fill', title: 'Filling applications', keywords: ['fill', 'form', 'job postings', 'add jobs automatically'], Body: Fill }, // v391 FIX-U: the last two
     { id: 'ext-auto', title: 'Run auto-apply and the Queue tab', keywords: ['run', 'queue tab', 'needs you'], Body: AutoApply },
   ],
 };

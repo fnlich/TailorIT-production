@@ -4,7 +4,7 @@ import { assertNewReadAllowed, type NewReadKind } from '../../../core/http/ident
 import { isoOf, placeOfParts } from '../career/jsonld';
 import type { IngestHttp } from '../http';
 import { storedSourceJobId } from '../normalize';
-import { IngestError, SourceNotFoundError, type RawPosting } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type RawPosting } from '../types';
 import { isRecord, num, records, str, type Json } from './common';
 import { defineAdapter } from './define';
 import { addressOn, anyTagsOf, hasClass, inlineText, innerHtmlOf, metaContent, readListedPages, readPage, REDIRECT_STATUSES, scriptObjectAfter, tagsOf } from './page-boards';
@@ -34,7 +34,7 @@ const NEW_READ: NewReadKind = 'feed_read';
 /** The board a source's config names (its guid, lower case); IngestError for none. */
 export function paylocityBoardOf(config: Record<string, unknown>): string {
   const board = paylocityBoard(str(config.board) ?? '');
-  if (!board) throw new IngestError("This source has no Paylocity board (its All Jobs page's address). Edit the source and add it.");
+  if (!board) throw new SourceNeedsSettingError("This source has no Paylocity board (its All Jobs page's address). Edit the source and add it.");
   return board;
 }
 
@@ -195,7 +195,7 @@ export const paylocityAdapter = defineAdapter({
     const named = str(source.config.companyName);
     // v38 INT-2 (D1): a listing-only read (a discovery check) stores nothing; a run with no name is refused.
     const companyName = named ?? list.company ?? (ctx.listingOnly ? '' : null);
-    if (companyName === null) throw new IngestError(PAYLOCITY_NEEDS_COMPANY);
+    if (companyName === null) throw new SourceNeedsSettingError(PAYLOCITY_NEEDS_COMPANY);
     const listed = new Map([...list.listed].map(([id, job]) => [id, { ...job, company: { name: companyName } }]));
     ctx.log(`Paylocity board ${board}: ${listed.size} jobs.`);
     return readListedPages(source, ctx, {

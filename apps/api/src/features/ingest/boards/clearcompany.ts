@@ -1,6 +1,6 @@
 import { CLEARCOMPANY_BOARD } from '@tailorit/shared/sourcing';
 import { notReadAdapter } from '../adapters/not-read';
-import { NEVER_READ_BOARD_KINDS } from '../career/platforms';
+import { neverReadReasonOfBoard } from '../career/platforms'; // v391 ROBOTS (R-g): the descriptor's rule
 import { notReadPostings } from './not-read';
 import type { ApiBoardDescriptor } from './types';
 
@@ -26,5 +26,5 @@ export const CLEARCOMPANY: ApiBoardDescriptor<'clearcompany'> = {
   board: CLEARCOMPANY_BOARD,
   adapter: clearCompanyAdapter,
   terms: { status: 'allowed_with_conditions', url: null, note: CLEARCOMPANY_TERMS_NOTE },
-  posting: notReadPostings('clearcompany', NEVER_READ_BOARD_KINDS.clearcompany),
+  posting: notReadPostings('clearcompany', neverReadReasonOfBoard(CLEARCOMPANY_BOARD)), // v391 ROBOTS (R-g): the descriptor's never-read rule
 };

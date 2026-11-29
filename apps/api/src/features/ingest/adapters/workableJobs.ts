@@ -15,7 +15,7 @@ import { withCompanyFacts } from '../boards/company';
 import type { CompanyFacts } from '../boards/types';
 import { pageJobPosting, placeOfParts } from '../career/jsonld';
 import { IngestHttpError, type IngestHttp } from '../http';
-import { IngestError, SourceNotFoundError, type FetchFailure, type RawPosting, type RawSalary } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type FetchFailure, type RawPosting, type RawSalary } from '../types';
 import { arrangementOf, isRecord, num, periodOf, records, str, type Json } from './common';
 import { defineAdapter } from './define';
 import { jsonLiteralAfter, PAGE_ACCEPT } from './page-data';
@@ -281,7 +281,7 @@ async function readCompanyNextPage(http: IngestHttp, company: string, token: str
 /** A source's company on the job search (its view id), or the plain refusal for a config that names none. */
 export function workableJobsCompanyOfSource(config: Record<string, unknown>): string {
   const company = workableJobsCompanyOf(str(config.company) ?? '');
-  if (!company) throw new IngestError('This source names no company on Workable job search (jobs.workable.com/company/<id>). Edit the source and add it.');
+  if (!company) throw new SourceNeedsSettingError('This source names no company on Workable job search (jobs.workable.com/company/<id>). Edit the source and add it.');
   return company;
 }
 

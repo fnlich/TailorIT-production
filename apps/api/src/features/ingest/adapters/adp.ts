@@ -4,7 +4,7 @@ import { constantsOf } from '../../../core/constants/index';
 import { assertNewReadAllowed, type NewReadKind } from '../../../core/http/identity';
 import { placeOfParts } from '../career/jsonld';
 import type { IngestHttp } from '../http';
-import { IngestError, PostingUnreadableError, SourceNotFoundError, type FetchFailure, type RawPosting } from '../types';
+import { IngestError, SourceNeedsSettingError, PostingUnreadableError, SourceNotFoundError, type FetchFailure, type RawPosting } from '../types';
 import { isRecord, num, records, str, type Json } from './common';
 import { defineAdapter } from './define';
 import { runListedReads } from './listed-reads';
@@ -43,7 +43,7 @@ const BASE = `https://${ADP_HOST}/mascsr/default/careercenter/public/events/staf
 /** A source's career center, or the plain refusal for a config that names none. */
 export function adpCenterOfSource(config: Record<string, unknown>): AdpCenter {
   const center = adpCenterOfConfig(config);
-  if (!center) throw new IngestError("This source names no ADP career center (its careers page's cid). Edit the source and add it.");
+  if (!center) throw new SourceNeedsSettingError("This source names no ADP career center (its careers page's cid). Edit the source and add it.");
   return center;
 }
 
@@ -252,7 +252,7 @@ export const adpAdapter = defineAdapter({
     // v38 FIX-APP (D1): a run needs the source's Company name (nothing is sent without one); a listing-only read (a
     // discovery check) stores nothing, so it names none.
     const companyName = str(source.config.companyName) ?? (ctx.listingOnly ? '' : null);
-    if (companyName === null) throw new IngestError(ADP_NEEDS_COMPANY);
+    if (companyName === null) throw new SourceNeedsSettingError(ADP_NEEDS_COMPANY);
     const list = await readAdpList(ctx.http, center, { max: runs ? constants.get('ADP_LIST_MAX') : ADP_LIST_PAGE_SIZE, signal: ctx.signal });
     const failures: FetchFailure[] = [];
     const listed = new Map<string, RawPosting>();

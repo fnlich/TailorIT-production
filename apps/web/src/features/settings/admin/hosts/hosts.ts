@@ -1,5 +1,11 @@
 import {
+  apiEndpointsOfHost, // v391 ROBOTS
+  BOARD_LANES, // v391 ROBOTS
+  boardDescriptorOf, // v391 FIX-U
   CRAWL_HOST_HOLD_LABEL,
+  isApiOnlyBoard, // v391 FIX-U
+  laneHasApiEndpoints, // v391 ROBOTS
+  laneObeysRobots, // v391 ROBOTS
   type AdminHostRow,
   type SiteRobots,
   type SiteRobotsStatus,
@@ -147,7 +153,7 @@ export function holdLine(host: Pick<AdminHostRow, 'holdUntil' | 'holdReason' | '
 /** When a row's next request may go: "Now", a time, or (held) after the hold or pause. */
 export function nextSlotText(host: Pick<AdminHostRow, 'nextSlotAt' | 'holdUntil' | 'label' | 'lane' | 'platform' | 'laneHoldUntil'>, now: number): string {
   if (isHeld(host, now) && host.holdUntil) return `${isLaneRow(host) ? 'After the pause' : 'After the hold'} (${clockText(host.holdUntil, now)})`;
-  if (lanePaused(host, now) && host.laneHoldUntil) return `After ${platformOf(host)}'s pause (${clockText(host.laneHoldUntil, now)})`;
+  if (lanePaused(host, now) && host.laneHoldUntil) return `After ${possessive(platformOf(host))} pause (${clockText(host.laneHoldUntil, now)})`; // v391 FIX-U
   return Date.parse(host.nextSlotAt) <= now ? 'Now' : clockText(host.nextSlotAt, now);
 }
 
@@ -188,6 +194,61 @@ export function sourcesText(host: Pick<AdminHostRow, 'sources' | 'failingSources
 export function lastStatusText(status: number | null): string {
   return status === null ? 'None yet' : String(status);
 }
+
+// v391 ROBOTS (SP v391 PLAN R0, R-l; the owner, 2026-11-27): the robots policy, said once on Admin › Hosts.
+/**
+ * What a row's sheet says of its robots.txt under the robots policy: a job platform's job data API is requested without
+ * robots.txt, its pages still follow it (Workday's obeys it for every request: each of its sites keeps its own); null for
+ * a host with no API endpoint (a company's site, a career site, a feed, a platform's page host).
+ */
+export function robotsPolicyText(host: Pick<AdminHostRow, 'host' | 'label' | 'lane' | 'platform'>): string | null {
+  if (isLaneRow(host)) {
+    // v391 FIX-U (ux-L1): a lane whose every kind reads only its API (isApiOnlyBoard) has no page whose row to open.
+    if (laneReadsApiOnly(host.host)) return `TailorIT reads only ${possessive(platformOf(host))} job data API, without robots.txt; it reads none of its pages.`;
+    const sites = `Each ${platformOf(host)} site keeps its own robots.txt`;
+    if (!BOARD_LANES.some((lane) => lane.key === host.host) || laneObeysRobots(host.host) || !laneHasApiEndpoints(host.host)) {
+      return `${sites}: open the site's row.`;
+    }
+    return `${sites} for its pages: open the site's row. ${possessive(platformOf(host))} job data API is read without it.`;
+  }
+  if (apiEndpointsOfHost(host.host).length === 0) return null;
+  const apiOnly = apiOnlyPlatformOfHost(host); // v391 FIX-U (ux-L1)
+  if (apiOnly) return `TailorIT reads only ${possessive(apiOnly)} job data API on this host, without robots.txt; it reads none of its pages.`;
+  return "TailorIT asks no robots.txt before this host's job data API requests; any other page here is read only where its robots.txt allows it.";
+}
+// end v391 ROBOTS
+
+// v391 FIX-U (SP v391 FIXES-391 D9, ux-L1): the platforms whose pages TailorIT never reads say so, and a host of theirs
+// whose robots.txt was never read says it is never asked (not "Not read yet": it never will be).
+/** "Dover's", "SmartRecruiters'", "SAP SuccessFactors'": a name's possessive. */
+export function possessive(name: string): string {
+  return `${name}${name.endsWith('s') ? "'" : "'s"}`;
+}
+
+/** Whether a lane (its key) is one whose every kind reads only its job data API (isApiOnlyBoard): no page of it is read. */
+export function laneReadsApiOnly(key: string): boolean {
+  const kinds = BOARD_LANES.find((entry) => entry.key === key)?.kinds ?? [];
+  return kinds.length > 0 && kinds.every((kind) => {
+    const board = boardDescriptorOf(kind);
+    return board !== null && isApiOnlyBoard(board);
+  });
+}
+
+/**
+ * The platform in a sentence when every job data API endpoint on a host is an API-only kind's (none of that host's pages
+ * is ever read, so its robots.txt is never asked), else null.
+ */
+export function apiOnlyPlatformOfHost(host: Pick<AdminHostRow, 'host' | 'platform'>): string | null {
+  const boards = apiEndpointsOfHost(host.host).map((endpoint) => boardDescriptorOf(endpoint.kind));
+  if (boards.length === 0 || !boards.every((board) => board !== null && isApiOnlyBoard(board))) return null;
+  return host.platform || boards[0]!.lane?.name || boards[0]!.label;
+}
+
+/** What a sheet says of a host's robots.txt it holds no copy of: never asked on an API-only platform's host. */
+export function robotsUnreadText(host: Pick<AdminHostRow, 'host' | 'label' | 'platform'>): string {
+  return !isLaneRow(host) && apiOnlyPlatformOfHost(host) ? 'Never asked: TailorIT reads no page on this host.' : 'Not read yet.';
+}
+// end v391 FIX-U
 
 export const ROBOTS_STATUS_LABEL: Record<SiteRobotsStatus, string> = {
   ok: 'Read',

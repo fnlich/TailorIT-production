@@ -2,7 +2,7 @@ import type { EmploymentType, WorkArrangement } from '@tailorit/shared';
 import { assertNewReadAllowed, type NewReadKind } from '../../../core/http/identity';
 import { RECRUITEE_BOARD, recruiteeCompany } from '@tailorit/shared/sourcing'; // v38 FRAME: the board registry's rules
 import type { IngestHttp } from '../http'; // v38 ATS-A
-import { IngestError, SourceNotFoundError, type FetchFailure, type ListingValidators, type RawPosting, type RawSalary } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type FetchFailure, type ListingValidators, type RawPosting, type RawSalary } from '../types';
 import { isRecord, nameFromSlug, num, periodOf, records, str, type Json } from './common';
 import { conditionalOf, defineAdapter, notModifiedResult } from './define';
 
@@ -45,7 +45,7 @@ export { recruiteeCompany };
 export function recruiteeFeedOf(config: Record<string, unknown>): { company: string; host: string; url: string } {
   const company = recruiteeCompany(str(config.company) ?? '');
   const host = company ? RECRUITEE_BOARD.hostOf({ company }) : null;
-  if (!host) throw new IngestError('This source has no Recruitee company name ({company}.recruitee.com). Edit the source and add it.');
+  if (!host) throw new SourceNeedsSettingError('This source has no Recruitee company name ({company}.recruitee.com). Edit the source and add it.');
   return { company, host, url: `https://${host}/api/offers/` };
 }
 

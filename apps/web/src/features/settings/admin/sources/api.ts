@@ -67,6 +67,12 @@ export const SourceSettingsSchema = z.object({
   alsoOnWorkable: z.string().nullable().optional(),
   // v39 FIX-W (SP v39 FIXES-39 D5): that Workable source (its id, name and whether it is on): the sheet's next step.
   alsoOnWorkableSource: z.object({ id: z.number().int(), name: z.string(), enabled: z.boolean() }).nullable().optional(),
+  // v391 FIX-U (SP v391 FIXES-391 D9, ux-L8): its latest run's error and code (the sheet's Last run says a needs_setting
+  // run's words). Absent from a server before v3.9.1's code.
+  lastRun: z
+    .object({ id: z.number().int(), error: z.string().nullable().optional(), errorCode: z.string().nullable().optional() })
+    .nullable()
+    .optional(),
 });
 export type SourceSettings = z.infer<typeof SourceSettingsSchema>;
 

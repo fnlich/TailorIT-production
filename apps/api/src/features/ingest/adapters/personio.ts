@@ -2,7 +2,7 @@ import type { EmploymentType } from '@tailorit/shared';
 import { assertNewReadAllowed, type NewReadKind } from '../../../core/http/identity';
 import { PERSONIO_BOARD, personioCompany } from '@tailorit/shared/sourcing'; // v38 FRAME: the board registry's rules
 import { parseXml, xmlChild, xmlChildren, xmlText, type XmlElement } from '../sitemap';
-import { IngestError, SourceNotFoundError, type FetchFailure, type ListingValidators, type RawPosting } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type FetchFailure, type ListingValidators, type RawPosting } from '../types';
 import { nameFromSlug, str } from './common';
 import { conditionalOf, defineAdapter, notModifiedResult } from './define';
 
@@ -32,7 +32,7 @@ export function personioFeedOf(config: Record<string, unknown>): { company: stri
   const company = personioCompany(str(config.company) ?? '');
   const domain = /jobs\.personio\.com/i.test(str(config.company) ?? '') ? 'com' : config.domain;
   const host = company ? PERSONIO_BOARD.hostOf({ company, domain }) : null;
-  if (!host) throw new IngestError('This source has no Personio company name ({company}.jobs.personio.de). Edit the source and add it.');
+  if (!host) throw new SourceNeedsSettingError('This source has no Personio company name ({company}.jobs.personio.de). Edit the source and add it.');
   const wanted = (str(config.language) ?? 'en').toLowerCase();
   const language = (PERSONIO_LANGUAGES as readonly string[]).includes(wanted) ? wanted : 'en';
   return { company, host, language, url: `https://${host}/xml?language=${language}` };

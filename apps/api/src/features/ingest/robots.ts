@@ -26,6 +26,14 @@ import { AddressRefusedReadError, HostHeldError, IngestHttpError, nothingSent, t
 // error. A refresh that fails keeps the file's last good rules (read at most ROBOTS_STALE_USE_MS ago): they keep
 // applying. A read that sent nothing (its host or lane held, its wait for a turn ran out: http.ts nothingSent) is never
 // kept as unreachable; with no good rules to fall back on it is refused as held too.
+//
+// v391 ROBOTS (SP v391 PLAN R0, R-a, R-c; the owner, 2026-11-27, refined: "api job description fetch, api job list fetch
+// first, if can't, refer with robots.txt"): a request to a job platform's job data API (an endpoint a board kind
+// declares: @tailorit/shared/sourcing isPlatformApiRequest) is made without its host's robots.txt (the hook asks
+// core/http/robots-exemptions.ts robotsAppliesTo). Every other request asks it as before, a platform's pages too (a job
+// page, a board, a sitemap: Allow/Disallow, Crawl-delay and Content-Signal `ai-input=no` apply), Workday's hosts for
+// every request (adapters/workday.ts and workdaySite.ts ask it themselves too), and a company's own site, a career site,
+// a Bullhorn portal's page, Common Crawl, Wikidata, logos. What site_robots kept of a host stays as it was.
 
 /** TailorIT's product token, as its User-Agent starts ("TailorIT job ingest"). */
 export const ROBOTS_PRODUCT_TOKEN = 'tailorit';

@@ -4,6 +4,7 @@ import {
   JOB_SOURCE_DISCOVERED_VIA_LABEL,
   JOB_SOURCE_TERMS_LABEL,
   JOB_SOURCE_TIER_LABEL,
+  runErrorLabel, // v391 FIX-U
   type AdminSourceRow,
 } from '@tailorit/shared/sourcing';
 import { PauseIcon } from '@phosphor-icons/react/Pause';
@@ -22,7 +23,7 @@ import { useToast } from '@/components/ui/Toast';
 import { userMessage } from '@/lib/api';
 import { focusSoon } from '@/lib/focusLater'; // v37 FIX-37B (ux M1)
 import { relativeTime } from '@/lib/format';
-import { RunStatusBadge } from '../runs/parts';
+import { RunStatusBadge, runSettingWords } from '../runs/parts'; // v391 FIX-U: runSettingWords
 import { sourcePausedText } from '../runs/pause'; // v31 RUNS
 import { fetchSourceSettings, saveSourceTerms, sourceKeys, type SourceSettings } from './api';
 import { showsEmbeddedSites } from './embedded'; // v381 EMBED
@@ -252,6 +253,8 @@ export function SourceDetails({
   const detail = settings ? sourceDetail({ kind: source.kind, config: sheetConfigOf(source, settings.config) }) : null;
   const companyId = settings && workableJobsCompanyName(source, settings.config) ? workableJobsCompanyIdOf(source, settings.config) : '';
   const alsoOn = settings?.alsoOnWorkableSource ?? null;
+  // v391 FIX-U (ux-L8): the words of a last run refused until the source has a setting (not while another one runs).
+  const lastRunWords = !source.running && source.lastStatus === 'failed' ? runSettingWords(settings?.lastRun?.errorCode, settings?.lastRun?.error) : null;
   return (
     <div className="flex flex-col gap-6" data-source-details={source.id}>
       <section aria-labelledby={`source-${source.id}-schedule`}>
@@ -290,6 +293,12 @@ export function SourceDetails({
               <RunStatusBadge status={source.running ? 'running' : source.lastStatus} />
               {source.lastRunAt && <When value={source.lastRunAt} now={now} />}
             </span>
+            {/* v391 FIX-U (ux-L8): a run refused until the source has a setting says which, here too. */}
+            {lastRunWords && (
+              <span className="mt-1 block text-[13px] leading-5 text-foreground" data-source-last-run-words="">
+                {runErrorLabel('needs_setting')}: {lastRunWords}
+              </span>
+            )}
           </Fact>
           <Fact label="Last success">
             <When value={source.lastSuccessAt} now={now} />
@@ -322,7 +331,18 @@ export function SourceDetails({
           <Fact label="Kind">{source.kindLabel}</Fact>
           {detail && (
             <Fact label="Reads">
-              {detail}
+              {/* v391 DAYFORCE (SP v391 PLAN K3): a detail of several lines (a Dayforce source's company and site) shows
+                  each on a line of its own. */}
+              {detail.includes('\n')
+                ? detail.split('\n').map((line, index) => (
+                    <span key={index} className="block break-words" data-source-detail-line="">
+                      {line}
+                    </span>
+                  ))
+                : // v391 FIX-U: one line ("Dayforce company <namespace> · Site <code>"), named for the tests
+                  <span className="break-words" data-source-detail="">
+                    {detail}
+                  </span>}
               {companyId && (
                 <span className="block text-[13px] leading-5 break-all text-muted-foreground" data-source-company-id="">
                   Company id {companyId}

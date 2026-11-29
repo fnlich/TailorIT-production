@@ -124,6 +124,12 @@ export const RIPPLING_BOARD = defineBoard({
     what: 'Rippling board',
   },
   detail: (config) => (configWords(config, 'board') ? `Board ${configWords(config, 'board')} (ats.rippling.com)` : null),
+  // v391 ROBOTS (SP v391 PLAN R0): Rippling's job APIs (a board's list on ats.rippling.com, a job on api.rippling.com); its pages obey robots.txt.
+  apiEndpoints: [
+    { hosts: String.raw`^ats\.rippling\.com$`, path: String.raw`^/api/v2/board/` },
+    { hosts: String.raw`^api\.rippling\.com$`, path: String.raw`^/platform/api/ats/v1/board/` },
+  ],
+  readsApiOnly: true, // its runs and its postings' reads ask these alone
   examples: [
     {
       link: 'https://ats.rippling.com/acme-robotics/jobs/0b9a5f7e-1c2d-4e3f-8a9b-0c1d2e3f4a5b?jr_id=6b0604d5460c',

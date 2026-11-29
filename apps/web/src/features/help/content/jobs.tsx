@@ -161,6 +161,9 @@ function AddJob() {
           pay. A job on a company&apos;s own careers page that shows a Greenhouse or Ashby job board (its link has gh_jid= or
           ashby_jid=) is read from that board. Apply opens the board&apos;s own page for the job (for a Greenhouse board,
           Greenhouse&apos;s application form), and adding the company&apos;s link again finds the same job.{' '}
+          {/* v391 DOVER (SP v391 PLAN K-dover): Dover's links, read through its job API. */}
+          A Dover job&apos;s link (jobs.dover.com, or app.dover.com/apply/...) is read from Dover&apos;s job API, with its
+          application&apos;s questions.{' '}
           {/* v39 FIX-P (SP v39 FIXES-39 D6; REVIEW39-ux L1, L2): Apply as G6 made it; the sentences keep their spaces. */}
           A job on Workable job search (jobs.workable.com) is read from its page; when TailorIT knows the company&apos;s
           own Workable account, the job is that account&apos;s posting, and adding the job search link again finds it.{' '}
@@ -170,11 +173,18 @@ function AddJob() {
           A link it cannot read makes a job only you see, marked <Ui>{t('LABEL_JOB_FROM_BROWSER')}</Ui>, with Retry read
           (a Retry read that finds the posting closed marks that job closed). When the site has asked TailorIT to slow down (Workday
           sites often do), Add job says when to try again and keeps nothing. A posting that doesn&apos;t name its company (some
-          ADP, Oracle, UKG, Dayforce, Paycom and Paylocity postings) asks you for it: type the company and TailorIT adds the job. Some job sites
+          ADP, Oracle, UKG, UKG Ready, SuccessFactors, HiBob, Dayforce, Paycom and Paylocity postings) asks you for it: type the company and TailorIT adds the job. Some job sites
           TailorIT doesn&apos;t read at all
           (their terms say no, the site doesn&apos;t allow automated reading or checks for robots, or the employer&apos;s job site
           needs its own login): Add job says which, and you add the title and company to save such a job for yourself (it
-          stays yours, with no Retry read). You can add{' '}
+          stays yours, with no Retry read).{' '}
+          {/* v391 SR (SP v391 PLAN K-sr) */}
+          A SmartRecruiters link (its one-click application too) is read from SmartRecruiters&apos; job API and kept as
+          jobs.smartrecruiters.com/&lt;Company&gt;/&lt;job id&gt;; its other links find the same job.{' '}
+          {/* v391 ROBOTS (SP v391 PLAN R0, R-l): the robots policy, said once in the guide. */}
+          TailorIT reads a job platform&apos;s job data through its API first (Greenhouse&apos;s, Lever&apos;s, SmartRecruiters&apos;
+          and the like), without asking robots.txt, Workday aside; any page (a platform&apos;s job pages, a company&apos;s own site
+          and its careers pages) is read only where its robots.txt allows it. You can add{' '}
           {get('JOB_ADDS_PER_HOUR')} links an hour.
         </li>
         <li>
@@ -254,7 +264,7 @@ export const JOBS_SECTION: GuideSection = {
       id: 'jobs-save',
       title: 'Save, apply and add a job',
       // v35 OPSWEB: importing a file or a sheet.
-      keywords: ['select', 'unsave', 'mark as applied', 'add job', 'link', 'import', 'csv', 'xlsx', 'google sheet', 'download these rows', 'greenhouse', 'ashby', 'embedded', 'careers page', 'gh_jid', 'ashby_jid', 'workable', 'jobs.workable.com', 'job_app', 'applytojob', 'jazzhr', 'bullhorn', 'dover', 'careerplug', 'clearcompany', 'entertimeonline', 'ukg ready'], // v381 EMBED: greenhouse, ashby; v381 FIX (ux-L1): embedded, careers page, gh_jid, ashby_jid; v39 WORK: workable, jobs.workable.com; v39 GH: job_app; v39 FIX-P (D5): the v3.9 platforms
+      keywords: ['select', 'unsave', 'mark as applied', 'add job', 'link', 'import', 'csv', 'xlsx', 'google sheet', 'download these rows', 'greenhouse', 'ashby', 'embedded', 'careers page', 'gh_jid', 'ashby_jid', 'workable', 'jobs.workable.com', 'job_app', 'applytojob', 'jazzhr', 'bullhorn', 'dover', 'careerplug', 'clearcompany', 'entertimeonline', 'ukg ready', 'smartrecruiters', 'one-click', 'saashr', 'successfactors', 'sapsf', 'hibob', 'eightfold', 'taleo business edition', 'jibe', 'jibeapply', 'isolved', 'applicantpro', 'hireology'], // v391 SR: smartrecruiters, one-click; v391 NPLAT: saashr, successfactors, sapsf; v391 MORE-A: hibob, eightfold, taleo business edition; v391 MORE-B: jibe, jibeapply, isolved, applicantpro, hireology; v381 EMBED: greenhouse, ashby; v381 FIX (ux-L1): embedded, careers page, gh_jid, ashby_jid; v39 WORK: workable, jobs.workable.com; v39 GH: job_app; v39 FIX-P (D5): the v3.9 platforms
       Body: SaveAndApply,
     },
     { id: 'jobs-report', title: 'Report a job', keywords: ['closed', 'scam', 'wrong'], Body: Report },

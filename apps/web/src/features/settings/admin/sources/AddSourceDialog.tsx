@@ -15,7 +15,7 @@ import { focusSoon } from '@/lib/focusLater'; // v37 FIX-37B (ux L7)
 import { boardDescriptorOf } from '@tailorit/shared/sourcing'; // v38 FRAME
 import { FIELD_KINDS, type AddableKind, type NewSourceBody } from '../types';
 import { createSource, testLake, testSource } from './api';
-import { addableKindItems, careerSiteHost, companyNameHint, feedNote, fieldBoardOf, POSTING_LINK, workdayAddressProblem } from './sources'; // v37 FIX-37A: companyNameHint; v38 FRAME: fieldBoardOf; v38 FIX-APP: POSTING_LINK
+import { addableKindItems, addSourceWhyOff, CAREER_SITE_INVALID, careerSiteHost, companyNameHint, feedNote, fieldBoardOf, POSTING_LINK, workdayAddressProblem } from './sources'; // v37 FIX-37A: companyNameHint; v38 FRAME: fieldBoardOf; v38 FIX-APP: POSTING_LINK; v391 FIX-U: addSourceWhyOff, CAREER_SITE_INVALID
 
 // "Add source" (v2.0, moved out of SourcesTab by v30 S1-WEB unchanged): a Greenhouse, Lever, Ashby or Workable board,
 // free_tailor's lake or the demo jobs, tested before it is saved. Discovery (12 §4) adds most boards from v3.0 on.
@@ -34,6 +34,9 @@ const KIND_ITEMS = [...addableKindItems(process.env.NODE_ENV === 'production')].
 
 /** v38 INT: on a phone the dialog's controls are 44 px tall (the ✕, the kind list, Test and Add source). */
 const PHONE_TALL = 'max-sm:h-11';
+
+/** v391 FIX-U (ux-L5): the address field's id (a career site's, a Workday site's, a field kind's: one at a time). */
+const ADDRESS_FIELD_ID = 'add-source-address';
 
 interface Draft {
   token: string;
@@ -229,15 +232,13 @@ export function AddSourceDialog({
   const canTest = kind !== 'seed' && !FEED_KINDS.includes(kind); // v30 S4
   // v38 FIX-APP (SP v38 FIXES-38 D1): a platform that names no employer anywhere (ADP) needs its Company name.
   const companyRequired = isFieldKind(kind) ? boardDescriptorOf(kind)?.addSource?.companyRequired : undefined;
-  const missing =
-    (kind === 'greenhouse' && !draft.token.trim()) ||
-    (kind === 'lever' && !draft.site.trim()) ||
-    (kind === 'ashby' && !draft.board.trim()) ||
-    (kind === 'workable' && !draft.account.trim()) ||
-    (kind === 'career_site' && careerSiteHost(draft.siteUrl) === null) || // v30 FIX-WEB
-    (kind === 'workday_site' && (!draft.workdayUrl.trim() || workdayAddressProblem(draft.workdayUrl) !== null)) || // v35 OPSWEB
-    (isFieldKind(kind) && fieldBoardOf(kind, draft.fields[kind] ?? '') === null) || // v37 BOARDS; v38 FRAME: every field kind
-    (companyRequired !== undefined && !draft.companyName.trim()); // v38 FIX-APP (D1): ADP's Company name
+  // v391 FIX-U (SP v391 FIXES-391 D9, ux-L5): what the form still needs, in words (sources.ts addSourceWhyOff: a Greenhouse
+  // token, a career site's or a Workday site's address, a field kind's field, a required Company name). Add source and
+  // Test are off until then, and say why: a line above them, or only their description when a field already says it.
+  const whyOff = addSourceWhyOff(kind, { ...draft, field: draft.fields[kind] ?? '' });
+  const missing = whyOff !== null;
+  // A field that shows the words under it describes the buttons itself (its error's id: the Field's id + "-error").
+  const whyId = whyOff ? (whyOff.underField ? `${ADDRESS_FIELD_ID}-error` : 'add-source-why') : undefined;
   const siteUrlError = kind === 'career_site' && draft.siteUrl.trim() !== '' && careerSiteHost(draft.siteUrl) === null;
   const workdayError = kind === 'workday_site' ? (workdayAddressProblem(draft.workdayUrl) ?? urlError) : null; // v35 OPSWEB
   // v37 BOARDS: what was typed names no company or site (said under the field; the API checks again). v38 FRAME: every
@@ -343,9 +344,10 @@ export function AddSourceDialog({
           {/* v30 FIX-WEB (REQ-5): an employer's own career site, by hand. */}
           {kind === 'career_site' && (
             <Field
+              id={ADDRESS_FIELD_ID} // v391 FIX-U
               label="Career site address"
               hint="The site's address or host, such as careers.acme.com."
-              error={siteUrlError ? 'Enter a public address such as careers.acme.com.' : undefined}
+              error={siteUrlError ? CAREER_SITE_INVALID : undefined}
             >
               <Input value={draft.siteUrl} onChange={set('siteUrl')} placeholder="careers.acme.com" autoComplete="off" spellCheck={false} />
             </Field>
@@ -353,6 +355,7 @@ export function AddSourceDialog({
           {/* v35 OPSWEB (PLAN H7): a Workday career site, from any page of it; it runs by itself once switched on and able. */}
           {kind === 'workday_site' && (
             <Field
+              id={ADDRESS_FIELD_ID} // v391 FIX-U
               label="A page of the career site"
               hint="Any page: the site's home, a search or a posting, such as https://acme.wd5.myworkdayjobs.com/en-US/careers."
               error={workdayError ?? undefined}
@@ -370,6 +373,7 @@ export function AddSourceDialog({
           {/* v37 BOARDS (PLAN B4, I1): a BambooHR company and an iCIMS site, by name or address (v38 FRAME: every field kind). */}
           {field && (
             <Field
+              id={ADDRESS_FIELD_ID} // v391 FIX-U
               label={field.label}
               // v38 FIX-APP (REVIEW38-ux L18): a job's own link is read once to find its board: said under the field.
               hint={field.postingLink && fieldBoardOf(kind, fieldValue) === POSTING_LINK ? `${field.hint} ${field.postingLink}` : field.hint}
@@ -416,13 +420,34 @@ export function AddSourceDialog({
           )}
           {error && <Notice tone="error">{error}</Notice>}
 
+          {/* v391 FIX-U (ux-L5): why Add source is off, unless the field above already says it; the buttons' description. */}
+          {whyOff && !whyOff.underField && (
+            <p id="add-source-why" data-add-source-why="" className="text-sm leading-5 text-muted-foreground">
+              {whyOff.text}
+            </p>
+          )}
           <DialogFooter flush className="mt-2">
             {canTest && (
-              <Button variant="outline" onClick={() => test.mutate()} loading={test.isPending} disabled={missing} className={PHONE_TALL}>
+              <Button
+                variant="outline"
+                onClick={() => test.mutate()}
+                loading={test.isPending}
+                disabled={missing}
+                aria-describedby={whyId}
+                className={PHONE_TALL}
+              >
                 Test
               </Button>
             )}
-            <Button type="submit" loading={create.isPending} disabled={missing} focusableWhenDisabled data-add-source-submit="" className={PHONE_TALL}>
+            <Button
+              type="submit"
+              loading={create.isPending}
+              disabled={missing}
+              focusableWhenDisabled
+              aria-describedby={whyId}
+              data-add-source-submit=""
+              className={PHONE_TALL}
+            >
               Add source
             </Button>
           </DialogFooter>

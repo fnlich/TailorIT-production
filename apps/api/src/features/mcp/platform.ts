@@ -23,8 +23,8 @@ export const PLATFORM_HOSTS: ReadonlyArray<readonly [string, readonly string[]]>
   ['workday', ['myworkdayjobs.com', 'myworkdaysite.com']],
   ['workable', ['workable.com']],
   ['icims', ['icims.com']],
-  ['taleo', ['taleo.net']],
-  ['successfactors', ['successfactors.com', 'successfactors.eu']],
+  ['taleo', ['tbe.taleo.net', 'taleo.net']], // v391 MORE-A: Taleo Business Edition's hosts named first (migration 0083; the same platform)
+  ['successfactors', ['successfactors.com', 'successfactors.eu', 'sapsf.com']], // v391 NPLAT: sapsf.com (migration 0082)
   ['oracle', ['oraclecloud.com', 'oraclegovcloud.com']],
   ['jobvite', ['jobvite.com']],
   ['jazzhr', ['applytojob.com']],
@@ -62,12 +62,21 @@ export const PLATFORM_HOSTS: ReadonlyArray<readonly [string, readonly string[]]>
   ['jobdiva', ['jobdiva.com']],
   ['phenom', ['phenompro.com']],
   // v39 ATS: Dover's job pages and UKG Ready's entertimeonline.com hosts (migration 0073 adds dover's platforms row and
-  // both lines; UKG Ready's saashr.com links keep reading as a site).
+  // both lines). v391 NPLAT: UKG Ready's saashr.com hosts too (migration 0082).
   ['dover', ['dover.com']],
-  ['ukgready', ['entertimeonline.com']],
+  ['ukgready', ['entertimeonline.com', 'saashr.com']],
   // v39 BULL: Bullhorn's career portal lives on its company's own site: no host is its own, its PATH names it
   // (BULLHORN_PATH below; migration 0074 adds its platforms row and the same reading to tailorit_url_platform).
   ['bullhorn', []],
+  // v391 MORE-A: Eightfold's careers sites (migration 0083 adds the same line to tailorit_url_platform, before LinkedIn's;
+  // the jobs already stored there are read again).
+  ['eightfold', ['eightfold.ai']],
+  // v391 MORE-B: Jibe's, isolved Hire's (and ApplicantPro's older) and Hireology's hosts (migration 0084 adds their
+  // platforms rows and the same lines to tailorit_url_platform, after v3.9's; its existing jobs are read again there).
+  ['jibe', ['jibeapply.com']],
+  ['isolvedhire', ['isolvedhire.com', 'applicantpro.com']],
+  ['hireology', ['hireology.com']],
+  // end v391 MORE-B
   // v38 INT: LinkedIn last, as in 0068's tailorit_url_platform (the same order; a UKG tenant's host rec.pro.ukg.net,
   // the function's rank 42, is in ultipro's line above: one line per platform, and no suffix overlaps another).
   ['linkedin', ['linkedin.com']],

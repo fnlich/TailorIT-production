@@ -38,7 +38,7 @@ import { HimalayasConfigSchema, himalayasCountry } from './adapters/himalayas'; 
 import { JobicyConfigSchema } from './adapters/jobicy'; // v30 S4
 import { UsajobsConfigSchema } from './adapters/usajobs'; // v30 S4
 import { CAREER_CONFIG_LIST_MAX, careerSiteConfigOf } from './career/config'; // v30 FIX-A (REQ-5)
-import { careerSiteRefusalOfHost } from './career/platforms'; // v38 FIX-C (D3)
+import { careerSiteRefusalOfHost, neverReadPlatformOfHost } from './career/platforms'; // v38 FIX-C (D3); v391 ROBOTS (R-h): neverReadPlatformOfHost
 import { storeAndRunImport } from './imports';
 import { lakeFileInfo, noLakeAt, readLake } from './lake';
 import { closedNoteOf, closeOrphanJobs } from './close'; // v37 FIX-REV (D1): closedNoteOf
@@ -148,7 +148,10 @@ const WorkableConfig = z.object({
  * (Add source's and Test's bodies drop them as unknown keys; PATCH ignores them): a Workable account's or a job search
  * company's uid (adapters/workable.ts keepWorkableUid, adapters/workableJobs.ts keepSourceUid).
  */
-const LEARNT_CONFIG_KEYS: ReadonlySet<string> = new Set(['uid']);
+// v391 DOVER (SP v391 PLAN K11): and a Dover company's id (`clientId`: a job's read, adapters/dover.ts).
+// v391 FIX-S (SP v391 FIXES-391 D4): with the company name its record gave (`clientName`) and how it was learnt
+// (`clientIdFrom`): learnt with it, dropped with it.
+const LEARNT_CONFIG_KEYS: ReadonlySet<string> = new Set(['uid', 'clientId', 'clientName', 'clientIdFrom']);
 /** A Workable account the admin typed that names none (a /j/<shortcode> link): the field's own message. */
 const noWorkableAccount = () =>
   validationFailed('Enter the Workable account name.', { 'config.account': 'Enter the account name.' });
@@ -226,9 +229,13 @@ function careerSiteConfig(input: z.infer<typeof CareerSiteConfig>, kept: string 
     throw validationFailed(`${checked.host} is ${article} ${label} site: add it as ${label}.`, { 'config.host': `Add this site as ${label}.` });
   }
   // v38 FIX-C (SP v38 FIXES-38 D3): a host TailorIT never reads (SAP SuccessFactors, Phenom, JobDiva) is no career site;
-  // a kept one's settings may still change (it stays off: patchSource, bulkSources).
+  // a kept one's settings may still change (it stays off: patchSource, bulkSources). v391 ROBOTS (SP v391 PLAN R-h): nor
+  // is any other board kind's host (its kind reads it).
   const never = checked.host !== kept ? careerSiteRefusalOfHost(checked.host) : null;
-  if (never) throw validationFailed(never, { 'config.host': "TailorIT doesn't read this platform." });
+  if (never) {
+    const platform = neverReadPlatformOfHost(checked.host) ? null : boardDescriptorOfHost(checked.host); // v391 ROBOTS (R-h)
+    throw validationFailed(never, { 'config.host': platform ? `Add this site as ${platform.runLabel ?? platform.label}.` : "TailorIT doesn't read this platform." });
+  }
   return {
     host: checked.host,
     ...(checked.sitemaps.length > 0 ? { sitemaps: checked.sitemaps } : {}),
@@ -448,11 +455,22 @@ async function fieldSource(deps: AppDeps, board: ApiBoardDescriptor, input: unkn
   if (existing) {
     // v37 FIX-37B (the ux review's L7): where it is and what state it is in (the admin is in Sources already).
     const what = board.board.addSource!.what ?? `${SOURCE_KIND_LABEL[kind]} site`;
+    // v391 FIX-S (SP v391 FIXES-391 D9 ux-M1): a job's link of a company whose source TailorIT has teaches that source
+    // what it lacks (Dover's company id), read once; a link whose record names another company is refused in words (D4).
+    const learnt = fromPage ? null : await learntForKnownSource(deps, board, existing.config, typed, 'add_source');
+    if (learnt && learnt !== 'same' && (await keepLearnt(deps, existing.id, learnt))) {
+      throw conflict(
+        `TailorIT has this ${what}: it now knows its ${board.board.label} id ("${existing.name}", ${existing.enabled ? 'on' : 'off'}). ` +
+          `Search the list for it${existing.enabled ? '' : ' to turn it on'}.`,
+      );
+    }
     throw conflict(
       `TailorIT has this ${what} already: "${existing.name}", ${existing.enabled ? 'on' : 'off'}. ` +
         `Search the list for it${existing.enabled ? '' : ' to turn it on'}.`,
     );
   }
+  // v391 DOVER (K11): the settings a job's link typed in the field teaches its source (Dover's company id), read once.
+  if (!fromPage) Object.assign(config, await learntOfPostingLink(deps, board, typed));
   // v38 FIX-APP (REVIEW38-ux L12): an id-named board (ADP's client id) is named by its company (sourceNameOf).
   const companyName = typeof config.companyName === 'string' ? config.companyName : null;
   return { body: { ...body, kind }, config, label: body.name || sourceNameOf(kind, named, companyName) };
@@ -482,6 +500,82 @@ async function boardOfPostingLink(deps: AppDeps, board: ApiBoardDescriptor, type
   } catch {
     return null;
   }
+}
+
+/**
+ * v391 FIX-S (SP v391 FIXES-391 D9 ux-M1; D4): what a job link typed in the field of a source TailorIT has (Add source's
+ * conflict; an edit that keeps the source's board) teaches it, read once (learntOfPostingLink): the settings to keep when
+ * the source has none of the learnt one, 'same' when it has the same, null for a typed name or a kind that learns
+ * nothing. A link whose read names another (a Dover job of another company's id) is refused in words.
+ */
+async function learntForKnownSource(
+  deps: AppDeps,
+  board: ApiBoardDescriptor,
+  known: Record<string, unknown>,
+  typed: string,
+  from: 'add_source' | 'edit',
+): Promise<Record<string, unknown> | 'same' | null> {
+  if (!board.learnSourceConfig || !board.learntFromKey) return null;
+  const learnt = await learntOfPostingLink(deps, board, typed, from);
+  const first = Object.keys(learnt).find((key) => key !== board.learntFromKey);
+  if (!first) return null;
+  const had = typeof known[first] === 'string' ? (known[first] as string).trim().toLowerCase() : '';
+  if (!had) return learnt;
+  if (had === String(learnt[first]).trim().toLowerCase()) return 'same';
+  const field = board.board.addSource!.field;
+  throw validationFailed(board.otherBoardWords ?? "This job's link belongs to another company's board. Check the link.", {
+    [`config.${field}`]: "Check the job's link.",
+  });
+}
+
+/** v391 FIX-S (D9 ux-M1): keeps what a source learnt (learntForKnownSource) where it has none of it yet; whether it did. */
+async function keepLearnt(deps: AppDeps, sourceId: number, learnt: Record<string, unknown>): Promise<boolean> {
+  const first = Object.keys(learnt)[0];
+  if (!first) return false;
+  const { changes } = await deps.db.run(
+    `UPDATE job_sources SET config = config || CAST(? AS jsonb), updated_at = CAST(? AS timestamptz)
+     WHERE id = ? AND COALESCE(config->>CAST(? AS text), '') = ''`,
+    [JSON.stringify(learnt), nowIso(deps), sourceId, first],
+  );
+  return changes > 0;
+}
+
+/**
+ * v391 DOVER (SP v391 PLAN K-dover, K11): the settings a field kind's source learns from one of its postings (its API
+ * descriptor's learnSourceConfig: Dover's company id), read once from a posting's link typed in the field, with the bot
+ * user agent, through the platform's lane, within Add job's budget; only LEARNT_CONFIG_KEYS are kept. Nothing for any other
+ * input (a name, an address that names no posting) or kind. A link TailorIT may not read now, or whose read names none, is
+ * refused in words (the admin can type the company's name alone: a run then learns it from one of its jobs).
+ * v391 FIX-S (D4, D9 ux-M1): with how it was learnt (`from`: Add source's field, or an edit's) where the kind records it.
+ */
+async function learntOfPostingLink(
+  deps: AppDeps,
+  board: ApiBoardDescriptor,
+  typed: string,
+  from: 'add_source' | 'edit' = 'add_source',
+): Promise<Record<string, unknown>> {
+  const add = board.board.addSource!;
+  const text = typed.trim();
+  if (!board.learnSourceConfig || !/^https?:\/\//i.test(text)) return {};
+  const read = readBoardLink(text);
+  const ref = read && read.kind === board.board.kind && read.board ? (board.posting?.refOfLink?.(read) ?? null) : null;
+  if (!ref) return {};
+  const refuse = (why: string) => validationFailed(why, { [`config.${add.field}`]: "Check the job's link, or enter the company's name alone." });
+  if (!newReadsAllowed(deps)) throw refuse("TailorIT can't read the job yet (BOT_USER_AGENT is not set). Enter the company's name alone for now.");
+  if (await termsRefusalOfLink(deps.db, text)) throw refuse("This company's terms don't allow TailorIT to read its jobs.");
+  let learnt: Record<string, unknown> | null = null;
+  try {
+    learnt = await board.learnSourceConfig(requireIngest(deps).botHttp, ref, AbortSignal.timeout(ADD_JOB_FETCH_TIMEOUT_MS));
+  } catch {
+    learnt = null;
+  }
+  const kept = Object.fromEntries(Object.entries(learnt ?? {}).filter(([key, value]) => LEARNT_CONFIG_KEYS.has(key) && typeof value === 'string' && value));
+  if (Object.keys(kept).length === 0) {
+    throw refuse(`TailorIT couldn't read this job on ${board.board.label} now, so it can't learn the company's id. Check the link and try again, or enter the company's name alone.`);
+  }
+  // v391 FIX-S (SP v391 FIXES-391 D4): how it was learnt, where the kind records it (Dover's clientIdFrom: Add source's
+  // field, or an edit's: D9 ux-M1).
+  return board.learntFromKey ? { ...kept, [board.learntFromKey]: from } : kept;
 }
 
 /** A new source to make: what was asked (its kind and "Turn on now"), its config and its name. */
@@ -565,6 +659,7 @@ async function patchSource(
     throw validationFailed(`A ${kindLabelOf(source.kind, source.config)} source is never run, so it cannot be turned on.`);
   }
   // v38 FIX-C (SP v38 FIXES-38 D3): a career site on a host TailorIT never reads stays off (migration 0070 turned those off).
+  // v391 ROBOTS (SP v391 PLAN R-h): so does one off on any other board kind's host (careerSiteRefusalOfHost).
   const neverRead = source.kind === 'career_site' && patch.enabled === true && !source.enabled ? careerSiteRefusalOfHost(source.host ?? hostOf(source.kind, source.config) ?? '') : null;
   if (neverRead) throw validationFailed(neverRead);
   // v30 FIX-A (SEC-2, BEH-3): a source of a company that opted out stays off (409).
@@ -602,9 +697,22 @@ async function patchSource(
       // employer's name (v38 FRAME: every field-added board kind's, by its descriptor).
       const board = FIELD_BOARDS.get(source.kind)!;
       config = { ...merged, ...fieldConfig(board, parseInput(fieldConfigSchema(board), merged, 'source settings')) };
-      // v39 FIX-W (D2): another board's uid is not this one's (a job search company changed): learnt again.
+      // v39 FIX-W (D2): another board's uid is not this one's (a job search company changed): learnt again. v391 DOVER: every
+      // learnt setting (a Dover company's id too).
       const key = board.board.configKey;
-      if (String(config[key] ?? '') !== String(source.config[key] ?? '')) delete config.uid;
+      if (String(config[key] ?? '') !== String(source.config[key] ?? '')) {
+        for (const learnt of LEARNT_CONFIG_KEYS) delete config[learnt];
+      } else {
+        // v391 FIX-S (SP v391 FIXES-391 D9 ux-M1): a job's link of the same company typed in the field teaches the source
+        // what it lacks (Dover's company id), read once; a link whose record names another company is refused in words.
+        const field = board.board.addSource!.field;
+        const typedLink = typeof patch.config[field] === 'string' ? (patch.config[field] as string) : '';
+        const learnt = await learntForKnownSource(deps, board, source.config, typedLink, 'edit');
+        if (learnt && learnt !== 'same') Object.assign(config, learnt);
+      }
+      // v391 DAYFORCE (SP v391 PLAN K3): a Dayforce source made before v3.9.1 named its client alone (`tenant`): the site
+      // now given names both.
+      if (source.kind === 'dayforce') delete config.tenant;
     } else if (source.kind === 'usajobs'|| source.kind === 'himalayas' || source.kind === 'jobicy') {
       // v30 S4: the feeds' search settings.
       const schema = { usajobs: UsajobsConfigSchema, himalayas: HimalayasConfigSchema, jobicy: JobicyConfigSchema }[source.kind];

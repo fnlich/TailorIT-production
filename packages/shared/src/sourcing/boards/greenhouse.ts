@@ -100,6 +100,9 @@ export const GREENHOUSE_BOARD = defineBoard({
   keyLink: greenhouseEmbedKeyLink, // v39 GH (G6)
   linkParameters: greenhouseEmbedParameters, // v39 GH (G6)
   detail: (config) => `Board ${configWords(config, 'token')}`,
+  // v391 ROBOTS (SP v391 PLAN R0): its boards' job data: Greenhouse's Job Board API (a board, its jobs, a job).
+  apiEndpoints: [{ hosts: String.raw`^boards-api\.greenhouse\.io$`, path: String.raw`^/v1/boards/` }],
+  readsApiOnly: true, // its runs and its postings' reads ask these alone
   examples: [
     {
       link: 'https://job-boards.greenhouse.io/acmerobotics/jobs/4012345678?gh_src=a1b2c3',

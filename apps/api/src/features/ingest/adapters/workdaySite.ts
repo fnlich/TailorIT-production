@@ -9,7 +9,7 @@ import { holdOf } from '../hosts'; // v37 LANE
 import { storedSourceJobId } from '../normalize';
 import { assertRobotsAllow, hostRobots, RobotsRefusal } from '../robots';
 import { readSitemap } from '../sitemap';
-import { IngestError, SourceNotFoundError, type AdapterContext, type FetchFailure, type RawPosting, type SourceRecord } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type AdapterContext, type FetchFailure, type RawPosting, type SourceRecord } from '../types';
 import { str } from './common';
 import { defineAdapter } from './define';
 import { boardOfAddress, workdaySiteConfig } from '@tailorit/shared/sourcing'; // v35 ADMIN; v38 FRAME: the board registry's reading
@@ -71,15 +71,15 @@ export interface WorkdaySite {
 export function workdaySiteOf(config: Record<string, unknown>): WorkdaySite {
   const host = (str(config.host) ?? '').toLowerCase();
   if (!isWorkdayHost(host)) {
-    throw new IngestError('This source has no Workday host (<tenant>.wd<n>.myworkdayjobs.com). Edit the source and add it.');
+    throw new SourceNeedsSettingError('This source has no Workday host (<tenant>.wd<n>.myworkdayjobs.com). Edit the source and add it.');
   }
   const careerSite = str(config.careerSite) ?? '';
-  if (!CAREER_SITE.test(careerSite)) throw new IngestError('This source has no Workday career site name. Edit the source and add it.');
+  if (!CAREER_SITE.test(careerSite)) throw new SourceNeedsSettingError('This source has no Workday career site name. Edit the source and add it.');
   const shared = host.endsWith('.myworkdaysite.com');
   // The tenant is named in the config even where the host names it: the source's board alias reads it there.
   const tenant = workdayTenant(str(config.tenant) ?? '');
   if (!tenant || (!shared && host.slice(0, host.indexOf('.')) !== tenant)) {
-    throw new IngestError("This source has no Workday tenant, or not its host's. Edit the source and add it.");
+    throw new SourceNeedsSettingError("This source has no Workday tenant, or not its host's. Edit the source and add it.");
   }
   return { host, tenant, careerSite, prefix: shared ? `/recruiting/${tenant}` : '', companyName: str(config.companyName) };
 }

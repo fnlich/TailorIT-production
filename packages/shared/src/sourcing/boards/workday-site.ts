@@ -82,6 +82,7 @@ export const WORKDAY_SITE_BOARD = defineBoard({
   },
   boardOfUrl: (url, parts) => workdaySiteOfAddress(boardHostOf(url), parts),
   lane: WORKDAY_LANE,
+  obeysRobots: true, // v391 ROBOTS (SP v391 PLAN R-a): Workday's hosts keep obeying robots.txt
   detail: (config) =>
     configWords(config, 'host') && configWords(config, 'careerSite')
       ? `Career site ${configWords(config, 'host')}, site ${configWords(config, 'careerSite')}`

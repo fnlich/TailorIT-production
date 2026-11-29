@@ -26,6 +26,13 @@ import { loadReadFailures, saveReadFailures } from './read-failures';
 /** A run stops after this many failed reads of postings in a row. */
 export const LISTED_READ_FAILURES_IN_A_ROW = 5;
 
+/**
+ * v391 FIX-S (SP v391 FIXES-391 D4): a posting's own read that says it is another board's (a Dover record of another
+ * company than the source's): neither kept under this source nor closed, never a failure; read again after the others,
+ * less often (backed off as a failed read is), as a listed posting whose read says gone and that was never stored.
+ */
+export const LISTED_ELSEWHERE = 'elsewhere' as const;
+
 /** What one board's run of list-then-read gives the runner. */
 export interface ListedReads {
   /** The board in the log's words ("Oracle site acme.fa.us2.oraclecloud.com/CX_1"). */
@@ -40,11 +47,29 @@ export interface ListedReads {
   failures: FetchFailure[];
   /** A listed posting that came whole (its text with it): stored as listed, never read on its own. Default: none. */
   isWhole?: (posting: RawPosting) => boolean;
-  /** One posting's own read: the posting, or null when it is gone. Throws as the platform's reads throw. */
-  read: (id: string, listed: RawPosting) => Promise<RawPosting | null>;
+  /**
+   * One posting's own read: the posting, or null when it is gone. Throws as the platform's reads throw. v391 FIX-S (D4):
+   * LISTED_ELSEWHERE when it is another board's.
+   */
+  read: (id: string, listed: RawPosting) => Promise<RawPosting | null | typeof LISTED_ELSEWHERE>;
   /** The reads a run makes at most, and how long a posting read stays fresh (ms). */
   budget: number;
   recheckMs: number;
+  // v391 DAYFORCE (SP v391 PLAN K-dayforce): two choices of a list whose postings are almost whole (Dayforce's feed gives
+  // each job's text and pay; only its places need its page). v391 DOVER (K-dover) shares the second (v391 INT: one rule).
+  /**
+   * A listed posting TailorIT never stored (and whose own read never failed) that the budget leaves unread is stored as
+   * listed, not left for a later run; its own read comes once it is due (`recheckMs`). Default: left for a later run.
+   */
+  storeUnreadNew?: boolean;
+  /**
+   * A list that is never whole (`whole` false: Dayforce's feed, Dover's careers page, whose absences close nothing) read
+   * to its end: a run that read every posting it planned, none of those reads failed and none due left (a new posting
+   * `storeUnreadNew` kept as listed is not left) has read it all (FetchResult.readAll: it succeeded, not partial; the
+   * list's own failures still make it partial in the runner). Nothing closes by absence either way. Default: partial.
+   */
+  readAllWhenDone?: boolean;
+  // end v391 DAYFORCE
 }
 
 /** The source's links of the listed postings (live or closed), with when each was last read. */
@@ -90,13 +115,17 @@ export async function runListedReads(source: SourceRecord, ctx: AdapterContext, 
     recheckMs: spec.recheckMs,
     failures: readFailures,
   });
-  const seen = [...left];
+  // v391 DAYFORCE (storeUnreadNew): the new postings the budget left unread, stored as listed (not seen-only).
+  const keptAsListed = new Set(spec.storeUnreadNew ? left.filter((id) => !stored.has(id) && !readFailures.has(id)) : []);
+  for (const id of keptAsListed) postings.push(toRead.get(id)!);
+  const seen = left.filter((id) => !keptAsListed.has(id));
   const checked: string[] = [];
   const gone: BamboohrStoredLink[] = [];
   const answered: string[] = [];
   const readFailed: string[] = [];
   let attempted = 0;
   let goneUnstored = 0;
+  let elsewhere = 0; // v391 FIX-S (D4)
   let failedInARow = 0;
   let complete = spec.whole;
   let stopped: string | null = null;
@@ -108,6 +137,12 @@ export async function runListedReads(source: SourceRecord, ctx: AdapterContext, 
     try {
       const posting = await spec.read(id, toRead.get(id)!);
       failedInARow = 0;
+      // v391 FIX-S (D4): another board's posting: not this source's to keep, check or close (backed off, never a failure).
+      if (posting === LISTED_ELSEWHERE) {
+        elsewhere += 1;
+        readFailed.push(id);
+        continue;
+      }
       if (link) checked.push(id);
       if (posting) {
         postings.push(posting);
@@ -173,12 +208,23 @@ export async function runListedReads(source: SourceRecord, ctx: AdapterContext, 
   ctx.log(
     `${spec.label}: read ${attempted} of ${read.length} planned postings: ${postings.length} stored, ${gone.length} gone ` +
       `(${jobsClosed} jobs closed)${goneUnstored ? `, ${goneUnstored} more gone (none of them open here)` : ''}` +
+      `${elsewhere ? `, ${elsewhere} of another board (left as they are)` : ''}` + // v391 FIX-S (D4)
       `${failures.length ? `, ${failures.length} failed` : ''}; ${left.length} left as they are.`,
   );
   if (stopped) ctx.log(`The reads stopped early, so nothing closes by its absence this run: ${stopped}`);
   const listedIds = new Set(ids);
   await saveReadFailures(deps.db, source.id, readFailures, { failed: readFailed, answered, keep: (id) => listedIds.has(id), now: deps.now().getTime() });
   if (complete && dueLeft > 0) ctx.log('Postings are still due a read; the next run reads them.');
+  // v391 DAYFORCE (storeUnreadNew, readAllWhenDone); v391 DOVER (readAllWhenDone); v391 INT: one rule for both.
+  if (keptAsListed.size > 0) ctx.log(`${keptAsListed.size} new postings were stored as listed; their own reads come on a later run.`);
+  const readAll =
+    spec.readAllWhenDone === true &&
+    !spec.whole &&
+    stopped === null &&
+    attempted === read.length &&
+    failures.length === spec.failures.length &&
+    dueLeft - keptAsListed.size === 0;
+  // end v391 DAYFORCE
   return {
     postings,
     complete,
@@ -186,5 +232,6 @@ export async function runListedReads(source: SourceRecord, ctx: AdapterContext, 
     skippedIds: seen,
     closedByRead: jobsClosed,
     ...(heldUntil ? { heldUntil } : {}),
+    ...(readAll ? { readAll: true } : {}), // v391 DAYFORCE, DOVER
   };
 }

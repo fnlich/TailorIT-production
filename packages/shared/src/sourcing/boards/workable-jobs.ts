@@ -144,6 +144,8 @@ export const WORKABLE_JOBS_BOARD = defineBoard({
   },
   // Its board is an id: a new source is named by its company when one is known (a link's read: the job's company).
   sourceName: (board) => `Workable job search company ${board}`,
+  // v391 ROBOTS (SP v391 PLAN R0): the job search's company list pages after the first (JSON); its pages obey robots.txt.
+  apiEndpoints: [{ hosts: String.raw`^jobs\.workable\.com$`, path: String.raw`^/api/v1/companies/` }],
   examples: [
     {
       link: 'https://jobs.workable.com/view/kY6DsfyoSe3Q3bPLuGMyCM/remote-senior-robotics-engineer-at-acme-robotics?utm_source=newsletter',

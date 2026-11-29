@@ -45,7 +45,9 @@ export type LinkRead =
   // person's add, which asks for the company: pipeline.ts).
   // v39 FIX-P (SP v39 FIXES-39 D3, D4): `noBoard`, the platform answered that the link's board does not exist (no source
   // is remembered for it; its Couldn't verify note says "No such board").
-  | { kind: 'unreadable'; reason: JobVerifyReason; pause?: ReadPause; needsCompany?: true; noBoard?: true };
+  // v391 FIX-S (SP v391 FIXES-391 D4): `words`, the platform's answer in words for a person's add (a Dover link's job of
+  // another company's board: PostingUnreadableError.words), said instead of the reason's words.
+  | { kind: 'unreadable'; reason: JobVerifyReason; pause?: ReadPause; needsCompany?: true; noBoard?: true; words?: string };
 
 /** The reasons a read failed for now, never a lasting answer about the job: try later (v31 FIX-LINK's BEH-3 set). */
 export const TRY_LATER_REASONS: ReadonlySet<JobVerifyReason> = new Set(['unavailable', 'blocked']);

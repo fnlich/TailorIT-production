@@ -6,7 +6,7 @@ import { withCompanyFacts } from '../boards/company';
 import type { CompanyFacts } from '../boards/types';
 import { jobPostingOf, jsonLdBlocksOf } from '../career/jsonld';
 import type { IngestHttp } from '../http';
-import { IngestError, SourceNotFoundError, type FetchFailure, type RawPosting } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type FetchFailure, type RawPosting } from '../types';
 import { arrangementOf, isRecord, num, records, str, type Json } from './common';
 import { defineAdapter } from './define';
 import { runListedReads } from './listed-reads';
@@ -38,7 +38,7 @@ const VISIBILITY_CLOSED = 6;
 /** A source's company on Recruiterflow, or the plain refusal for a config that names none. */
 export function recruiterflowCompanyOfSource(config: Record<string, unknown>): string {
   const company = recruiterflowCompanyOf(str(config.company) ?? '');
-  if (!company) throw new IngestError('This source names no Recruiterflow board (recruiterflow.com/<name>/jobs). Edit the source and add it.');
+  if (!company) throw new SourceNeedsSettingError('This source names no Recruiterflow board (recruiterflow.com/<name>/jobs). Edit the source and add it.');
   return company;
 }
 

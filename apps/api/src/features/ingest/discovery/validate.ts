@@ -10,7 +10,7 @@ import { laneKeyOf, laneOfHost, WORKDAY_LANE_SPEC, type LaneSpec } from '../host
 import { RobotsRefusal } from '../robots';
 import { NOT_FOUND_DAYS, NOT_FOUND_DROP_AFTER, runnableKinds } from '../scheduler';
 import { requireIngest } from '../service';
-import { hostOf, KIND_TERMS, NEW_SOURCE_COLUMNS, NEW_SOURCE_PLACEHOLDERS, newSourceValues, termsForbidReads } from '../sources'; // v37 INT-B gate; v37 INT-2b: the terms that say no
+import { hostOf, KIND_TERMS, NEW_SOURCE_COLUMNS, NEW_SOURCE_PLACEHOLDERS, newSourceValues, NO_ROBOTS_KINDS, termsForbidReads } from '../sources'; // v37 INT-B gate; v37 INT-2b: the terms that say no; v391 ROBOTS: NO_ROBOTS_KINDS
 import { IngestError, SourceNotFoundError, type SourceAdapter, type SourceKind, type SourceRecord } from '../types';
 import { BOARD_KINDS } from './boards';
 import { isLinkKeeper, optedOut, sourcesOfBoard } from './offer';
@@ -323,11 +323,12 @@ export async function sourceForCandidate(
   await t.run(
     `UPDATE job_sources SET tier = @tier, cadence = CAST(@cadenceMs AS bigint) * interval '1 millisecond', next_run_at = NULL,
        discovered_via = @via, host = COALESCE(host, @host),
-       robots_status = CASE WHEN CAST(@host AS text) IS NULL THEN robots_status ELSE 'allowed' END,
+       robots_status = CASE WHEN CAST(@host AS text) IS NULL THEN robots_status WHEN CAST(@platform AS boolean) THEN 'not_applicable' ELSE 'allowed' END,
        robots_checked_at = CASE WHEN CAST(@host AS text) IS NULL THEN robots_checked_at ELSE CAST(@at AS timestamptz) END,
        updated_at = CAST(@at AS timestamptz)
      WHERE id = @id`,
-    { id: sourceId, tier: empty ? 'empty' : 'normal', cadenceMs, at, via: candidate.via, host },
+    // v391 ROBOTS (SP v391 PLAN R-e): a source of a kind that reads its API alone (NO_ROBOTS_KINDS): `not_applicable`.
+    { id: sourceId, tier: empty ? 'empty' : 'normal', cadenceMs, at, via: candidate.via, host, platform: NO_ROBOTS_KINDS.includes(candidate.kind) },
   );
   return { sourceId, linked: false };
 }

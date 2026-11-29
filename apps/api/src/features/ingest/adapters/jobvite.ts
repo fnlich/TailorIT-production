@@ -3,7 +3,7 @@ import { assertNewReadAllowed, type NewReadKind } from '../../../core/http/ident
 import { pageJobPosting } from '../career/jsonld';
 import type { IngestHttp } from '../http';
 import { storedSourceJobId } from '../normalize';
-import { IngestError, SourceNotFoundError, type RawPosting } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type RawPosting } from '../types';
 import { nameFromSlug, str } from './common';
 import { defineAdapter } from './define';
 import { addressOn, anyTagsOf, elementsWithClass, inlineText, innerHtmlOf, metaContent, readListedPages, readPage, REDIRECT_STATUSES, titleOf } from './page-boards';
@@ -46,7 +46,7 @@ function isErrorPage(location: string | null, company: string): boolean {
 /** The company a source's config names (lower case), or IngestError. */
 export function jobviteCompanyOf(config: Record<string, unknown>): string {
   const company = jobviteCompany(str(config.company) ?? '');
-  if (!company) throw new IngestError('This source has no Jobvite company (jobs.jobvite.com/<company>). Edit the source and add it.');
+  if (!company) throw new SourceNeedsSettingError('This source has no Jobvite company (jobs.jobvite.com/<company>). Edit the source and add it.');
   return company;
 }
 

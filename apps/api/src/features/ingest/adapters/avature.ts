@@ -4,7 +4,7 @@ import { assertNewReadAllowed, type NewReadKind } from '../../../core/http/ident
 import { isoOf } from '../career/jsonld';
 import type { IngestHttp } from '../http';
 import { storedSourceJobId } from '../normalize';
-import { IngestError, SourceNotFoundError, type RawPosting } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type RawPosting } from '../types';
 import { nameFromSlug, str } from './common';
 import { defineAdapter } from './define';
 import { addressOn, anyTagsOf, elementsWithClass, hasClass, inlineText, innerHtmlOf, metaContent, readListedPages, readPage, REDIRECT_STATUSES, tagsOf } from './page-boards';
@@ -37,7 +37,7 @@ export const avatureSearchUrl = (site: string) => `https://${site}/SearchJobs`;
 export function avatureSiteOf(config: Record<string, unknown>): { site: string; host: string; path: string } {
   const site = avatureSite(str(config.site) ?? '');
   const host = site ? avatureHostOf(site) : null;
-  if (!site || !host) throw new IngestError('This source has no Avature careers site (<tenant>.avature.net/<locale>/<portal>). Edit the source and add it.');
+  if (!site || !host) throw new SourceNeedsSettingError('This source has no Avature careers site (<tenant>.avature.net/<locale>/<portal>). Edit the source and add it.');
   return { site, host, path: site.slice(host.length) };
 }
 

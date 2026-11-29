@@ -81,12 +81,9 @@ export const VERIFY_JOB_SITES: ReadonlyArray<{ readonly name: string; readonly d
   { name: 'Dice', domains: ['dice.com'] },
   { name: 'Wellfound', domains: ['wellfound.com', 'angel.co'] },
   { name: 'Built In', domains: ['builtin.com'] },
-  { name: 'HiBob', domains: ['hibob.com'] },
+  // v391 MORE-A: HiBob and Eightfold are board kinds now (the registry names them).
   { name: 'Paycor', domains: ['recruitingbypaycor.com'] },
-  { name: 'Eightfold', domains: ['eightfold.ai'] },
-  // v39 FIX-P (SP v39 FIXES-39 D3; REVIEW39-ux L5): UKG Ready's other host (its entertimeonline.com links are the
-  // `ukgready` kind's); its links are read as they were.
-  { name: 'UKG Ready', domains: ['saashr.com'] },
+  // v391 NPLAT (SP v391 PLAN M-e D5): UKG Ready's saashr.com line went: both its host families are the `ukgready` kind's.
 ];
 
 /** A domain list as a host pattern: the domain itself or any host under it. */

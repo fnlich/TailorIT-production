@@ -35,6 +35,9 @@ export const ASHBY_BOARD = defineBoard({
   boardOfUrl: (url, parts) =>
     boardHostOf(url) === 'jobs.ashbyhq.com' && parts[0] && !NOT_A_BOARD.has(parts[0].toLowerCase()) ? parts[0] : null,
   detail: (config) => `Board ${configWords(config, 'board')}`,
+  // v391 ROBOTS (SP v391 PLAN R0): its boards' job data: Ashby's posting API (a board's postings).
+  apiEndpoints: [{ hosts: String.raw`^api\.ashbyhq\.com$`, path: String.raw`^/posting-api/job-board/` }],
+  readsApiOnly: true, // its runs and its postings' reads ask these alone
   examples: [
     {
       link: 'https://jobs.ashbyhq.com/AcmeRobotics/6f1e2d3c-4b5a-4987-8f6e-5d4c3b2a1f0e?utm_source=newsletter',

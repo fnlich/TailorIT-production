@@ -113,6 +113,9 @@ export function jobControlsOf(tab: Pick<TabProfile, 'key' | 'profile'>): { actin
 /** The words of the way back to the list (the sheet's back arrow, the pane's skip link). */
 const BACK_TO_LIST = 'Back to the job list';
 
+/** v391 FIX-U (SP v391 FIXES-391 D9): the bar's and the tools' icon buttons are 44 px targets on a phone. */
+const PHONE_TARGET = 'max-sm:size-11';
+
 /**
  * The detail's top bar: the sheet's back arrow (the sheet is the whole window), Previous / Next with the job's place in
  * the list (said when it changes), the job's tools (hide, share, report: the job's body puts them in `toolsRef`'s
@@ -140,7 +143,7 @@ function DetailBar({
       {/* 55 px rows and the bar's line: 56 px, as before. */}
       <div className="flex h-[55px] min-w-0 flex-1 items-center gap-1 pl-3 sm:pl-5">
       {variant === 'sheet' ? (
-        <IconButton label={BACK_TO_LIST} icon={<ArrowLeftIcon size={18} weight="bold" />} onClick={onClose} tooltip={false} className="-ml-1" data-detail-back="" />
+        <IconButton label={BACK_TO_LIST} icon={<ArrowLeftIcon size={18} weight="bold" />} onClick={onClose} tooltip={false} className={`-ml-1 ${PHONE_TARGET}`} data-detail-back="" />
       ) : (
         <button
           type="button"
@@ -163,6 +166,7 @@ function DetailBar({
             onClick={() => nav.onPrevious?.()}
             disabled={!nav.onPrevious}
             focusableWhenDisabled
+            className={PHONE_TARGET}
           />
           <IconButton
             label={t('LABEL_JOB_NEXT')}
@@ -170,6 +174,7 @@ function DetailBar({
             onClick={() => nav.onNext?.()}
             disabled={!nav.onNext}
             focusableWhenDisabled
+            className={PHONE_TARGET}
           />
           <span className="ml-1.5 truncate text-[13px] leading-5 text-muted-foreground max-[400px]:sr-only" aria-live="polite" data-drawer-position="">
             {t('MSG_JOB_POSITION', { index: nav.position.index.toLocaleString('en-US'), total: nav.position.total })}
@@ -519,7 +524,7 @@ function JobDetailBody({
         <Tooltip content="Hide">
           <MenuTrigger
             aria-label="Hide options"
-            className="inline-flex h-9 items-center gap-1 rounded-control px-2 text-muted-foreground hover:bg-hover hover:text-foreground data-popup-open:bg-hover data-popup-open:text-foreground"
+            className="inline-flex h-9 items-center gap-1 rounded-control px-2 text-muted-foreground hover:bg-hover hover:text-foreground data-popup-open:bg-hover data-popup-open:text-foreground max-sm:h-11"
           >
             <EyeSlashIcon size={18} weight="bold" />
             <CaretDownIcon size={12} weight="bold" />
@@ -535,9 +540,9 @@ function JobDetailBody({
         </MenuContent>
         </Menu>
       )}
-      <IconButton label="Share: copy a link to this job" tooltip="Copy link" icon={<ExportIcon size={18} weight="bold" />} onClick={() => void copyLink()} />
+      <IconButton label="Share: copy a link to this job" tooltip="Copy link" icon={<ExportIcon size={18} weight="bold" />} onClick={() => void copyLink()} className={PHONE_TARGET} />
       {!acting && (
-        <IconButton label="Report this job" tooltip="Report" icon={<FlagIcon size={18} weight="bold" />} onClick={() => setReportOpen(true)} />
+        <IconButton label="Report this job" tooltip="Report" icon={<FlagIcon size={18} weight="bold" />} onClick={() => setReportOpen(true)} className={PHONE_TARGET} />
       )}
     </>
   );
@@ -557,7 +562,7 @@ function JobDetailBody({
       {appliedOn ? (
         <Link
           href={trackerHref}
-          className={buttonClasses({ variant: 'ghost', className: '-ml-3 text-success-ink max-sm:px-3 @[46rem]/job-pane:ml-0' })}
+          className={buttonClasses({ variant: 'ghost', className: '-ml-3 text-success-ink max-sm:h-11 max-sm:px-3 @[46rem]/job-pane:ml-0' })}
           data-applied-chip=""
         >
           <CheckCircleIcon size={16} weight="fill" aria-hidden="true" />
@@ -569,7 +574,7 @@ function JobDetailBody({
           icon={<CheckCircleIcon size={16} />}
           onClick={() => recordApplied(false)}
           loading={markApplied.isPending && !applyOpen}
-          className="-ml-3 max-sm:px-3 @[46rem]/job-pane:ml-0"
+          className="-ml-3 max-sm:h-11 max-sm:px-3 @[46rem]/job-pane:ml-0"
           data-mark-applied=""
         >
           {t('LABEL_JOB_MARK_APPLIED')}
@@ -584,7 +589,7 @@ function JobDetailBody({
             icon={<BookmarkSimpleIcon size={16} weight={saved ? 'fill' : 'bold'} />}
             onClick={toggleSave}
             disabled={saveToggle.pending || !trackerEdit}
-            className={saveTo.available ? 'rounded-r-none' : undefined}
+            className={saveTo.available ? 'rounded-r-none max-sm:h-11' : 'max-sm:h-11'}
             data-detail-save=""
           >
             {/* On a phone the split keeps the row on one line: Save's word is said, its bookmark drawn. */}
@@ -598,6 +603,7 @@ function JobDetailBody({
               savedOn={savedOn?.choices}
               onPick={(targets) => void saveOn(targets)}
               onChoose={() => setChoosingProfiles(true)}
+              className="max-sm:h-11 max-sm:w-11" // v391 FIX-U: Save's split, 44 px on a phone
             />
           )}
         </span>
@@ -605,14 +611,14 @@ function JobDetailBody({
           <Button
             ref={applyRef}
             onClick={openPosting}
-            className="sm:min-w-24"
+            className="max-sm:h-11 sm:min-w-24"
             disabled={!job.applyUrl}
             trailingIcon={<ArrowSquareOutIcon size={15} aria-hidden="true" className="max-sm:hidden" />}
           >
             Apply
           </Button>
         ) : (
-          <span className="inline-flex h-9 items-center rounded-control bg-surface-muted px-3 text-[13px] font-medium text-muted-foreground" data-inactive-mark="">
+          <span className="inline-flex h-9 items-center rounded-control bg-surface-muted px-3 text-[13px] font-medium text-muted-foreground max-sm:h-11" data-inactive-mark="">
             {t('LABEL_JOB_CLOSED')}
           </span>
         )}

@@ -5,7 +5,7 @@ import { withCompanyFacts } from '../boards/company';
 import type { CompanyFacts } from '../boards/types';
 import type { IngestHttp } from '../http';
 import { storedSourceJobId } from '../normalize';
-import { IngestError, SourceNotFoundError, type FetchFailure, type RawPosting } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type FetchFailure, type RawPosting } from '../types';
 import { arrangementOf, isRecord, nameFromSlug, num, records, str, type Json } from './common';
 import { defineAdapter } from './define';
 import { readListedDetails, recheckSpanOf } from './detail-reads';
@@ -44,7 +44,7 @@ const RIPPLING_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 /** A Rippling source's board (its name as written); throws IngestError for none. */
 export function ripplingBoardOf(config: Record<string, unknown>): string {
   const board = ripplingBoard(str(config.board) ?? '');
-  if (!board) throw new IngestError('This source has no Rippling board (ats.rippling.com/<board>/jobs). Edit the source and add it.');
+  if (!board) throw new SourceNeedsSettingError('This source has no Rippling board (ats.rippling.com/<board>/jobs). Edit the source and add it.');
   return board;
 }
 

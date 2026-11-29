@@ -68,6 +68,12 @@ export function addJobResultOf(deps: Deps, outcome: AddJobByLinkOutcome, retry =
     const { pause, ...rest } = outcome;
     return { ...rest, message: pauseMessage(deps, pause) };
   }
+  // v391 FIX-S (SP v391 FIXES-391 D4): the platform's answer in words (a Dover link's job of another company's board) is
+  // the message; no `words` field in any answer.
+  if (outcome.words) {
+    const { words, ...rest } = outcome;
+    return { ...rest, message: words };
+  }
   // v37 FIX-REV (REVIEW361-ux M5): a Retry read that found the posting closed closed the person's own job (pipeline.ts
   // verifyJob, C5): it says so ("This posting has closed, so TailorIT marked the job closed."), not that nothing was added.
   const retryClosed = retry && outcome.state === 'refused' && outcome.reason === 'closed';

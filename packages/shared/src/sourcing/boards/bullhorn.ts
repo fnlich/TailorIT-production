@@ -155,6 +155,8 @@ export const BULLHORN_BOARD = defineBoard({
     const corp = configWords(config, 'corpToken');
     return `Portal ${portalWords(site)}${corp ? ` (corp ${corp})` : ''}`;
   },
+  // v391 ROBOTS (SP v391 PLAN R0): Bullhorn's public REST API (a portal's open jobs, one job); the portal's own site obeys robots.txt.
+  apiEndpoints: [{ hosts: String.raw`^public-rest\d{1,3}\.bullhornstaffing\.com$`, path: String.raw`^/rest-services/[^/]+/(?:search/JobOrder|query/JobBoardPost)$` }],
   examples: [
     {
       link: 'https://www.northwind-staffing.dev/wp-content/plugins/bullhorn-oscp/?jr_id=6af7a6088242286400647607#/jobs/188',

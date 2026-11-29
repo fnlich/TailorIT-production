@@ -92,6 +92,12 @@ export const PINPOINT_BOARD = defineBoard({
     boardOfInput: pinpointCompanyOfTyped,
   },
   detail: (config) => (configWords(config, 'company') ? `Company ${configWords(config, 'company')} (${configWords(config, 'company')}.pinpointhq.com)` : null),
+  // v391 ROBOTS (SP v391 PLAN R0): a company's JSON and RSS job feeds; its job pages obey robots.txt.
+  apiEndpoints: [
+    { path: String.raw`^/postings\.json$` },
+    { path: String.raw`^/jobs\.rss$` },
+  ],
+  readsApiOnly: true, // its runs and its postings' reads ask these alone
   examples: [
     {
       link: 'https://acme-robotics.pinpointhq.com/en/postings/0b9a5f7e-1c2d-4e3f-8a9b-0c1d2e3f4a5b?jr_id=6a332ef129c9',

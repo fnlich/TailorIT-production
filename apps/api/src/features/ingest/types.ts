@@ -11,6 +11,7 @@ import type {
   WorkArrangement,
 } from '@tailorit/shared';
 import { boardDescriptorOf, BOARD_SOURCE_KINDS, type BoardSourceKind } from '@tailorit/shared/sourcing'; // v38 FRAME
+import type { AutofillFieldKind } from '@tailorit/shared/autofill'; // v391 DOVER
 import type { AppDeps } from '../../core/context';
 import type { IngestHttp } from './http';
 
@@ -338,6 +339,22 @@ export interface RawPosting {
    * (12 §3.4 step 5; career/handoff.ts, companies/hiring-org.ts).
    */
   hiringOrganization?: { name: string | null; sameAs: string[]; url: string | null; logo: string | null } | null;
+  /**
+   * v391 DOVER (SP v391 PLAN K-dover): the questions the posting's application form asks, where its platform's API names
+   * them (Dover's job record): the store keeps them as its shared job's form's questions, source 'ats-api'
+   * (ingest/questions.ts), where that form keeps none yet. Questions only: never an answer.
+   */
+  questions?: RawQuestion[] | null;
+}
+
+/** v391 DOVER: one question of a posting's application form, as its platform's API names it (autofill/forms ApiQuestion). */
+export interface RawQuestion {
+  label: string;
+  kind: AutofillFieldKind;
+  /** Its options' labels (a choice's), in the API's order; empty for none. */
+  options: string[];
+  section: string;
+  required: boolean;
 }
 
 export interface FetchFailure {
@@ -420,6 +437,21 @@ export class SourceNotFoundError extends IngestError {
   }
 }
 
+// v391 FIX-U (SP v391 FIXES-391 D9, ux-L8)
+/**
+ * A run refused in words until an admin gives its source a setting (its Company name, a Dayforce site, a Dover id learnt
+ * from one of its jobs): its run's error code is `needs_setting` (Admin › Runs and the source's sheet show the words),
+ * never `invalid` ("The answer could not be read"). v391 INT-2: every such refusal throws this class (the words alone never
+ * decide: ingest/service.ts needsSetting).
+ */
+export class SourceNeedsSettingError extends IngestError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SourceNeedsSettingError';
+  }
+}
+// end v391 FIX-U
+
 /**
  * v38 FRAME (SP v38 PLAN A3): a platform's own word that one posting can't be read, now (`unavailable`, `blocked`: try
  * later) or at all (any other reason: can't read, e.g. a job site behind its employer's own login): a board descriptor's
@@ -433,9 +465,15 @@ export class PostingUnreadableError extends IngestError {
    * "No such board". Only with `no_posting`.
    */
   readonly noBoard: boolean;
-  constructor(readonly reason: JobVerifyReason, options: { noBoard?: boolean } = {}) {
+  /**
+   * v391 FIX-S (SP v391 FIXES-391 D4): the platform's answer in words for the person who added the link (a Dover link's
+   * job of another company's board), or null: Add job says it instead of the reason's words.
+   */
+  readonly words: string | null;
+  constructor(readonly reason: JobVerifyReason, options: { noBoard?: boolean; words?: string } = {}) {
     super(`The posting can't be read (${reason}).`);
     this.name = 'PostingUnreadableError';
     this.noBoard = options.noBoard === true && reason === 'no_posting';
+    this.words = options.words?.trim() || null; // v391 FIX-S (D4)
   }
 }

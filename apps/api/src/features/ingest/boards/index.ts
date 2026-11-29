@@ -1,4 +1,4 @@
-import { BOARD_DESCRIPTORS, registerBoardForTest, type BoardDescriptor, type BoardSourceKind } from '@tailorit/shared/sourcing';
+import { BOARD_DESCRIPTORS, isApiOnlyBoard, registerBoardForTest, type BoardDescriptor, type BoardSourceKind } from '@tailorit/shared/sourcing'; // v391 ROBOTS: isApiOnlyBoard
 import type { NewReadKind } from '../../../core/http/identity';
 import type { DefinedAdapter } from '../adapters/define';
 import { ADP } from './adp'; // v38 ATS-B
@@ -12,10 +12,15 @@ import { CAREERPLUG } from './careerplug'; // v39 ATS
 import { CLEARCOMPANY } from './clearcompany'; // v39 ATS
 import { DAYFORCE } from './dayforce'; // v38 ATS-B
 import { DOVER } from './dover'; // v39 ATS
+import { EIGHTFOLD } from './eightfold'; // v391 MORE-A
 import { GEM } from './gem'; // v38 ATS-A
 import { GREENHOUSE } from './greenhouse';
+import { HIBOB } from './hibob'; // v391 MORE-A
+import { HIREOLOGY } from './hireology'; // v391 MORE-B
 import { ICIMS } from './icims';
+import { ISOLVEDHIRE } from './isolvedhire'; // v391 MORE-B
 import { JAZZHR } from './jazzhr'; // v39 ATS
+import { JIBE } from './jibe'; // v391 MORE-B
 import { JOBDIVA } from './jobdiva'; // v38 ATS-D
 import { JOBVITE } from './jobvite'; // v38 ATS-C
 import { JOIN } from './join'; // v38 ATS-B
@@ -32,6 +37,7 @@ import { RIPPLING } from './rippling'; // v38 ATS-A
 import { SMARTRECRUITERS } from './smartrecruiters'; // v38 ATS-C
 import { SUCCESSFACTORS } from './successfactors'; // v38 ATS-D
 import { TALEO } from './taleo'; // v38 ATS-C
+import { TALEOBE } from './taleobe'; // v391 MORE-A
 import { TEAMTAILOR } from './teamtailor'; // v38 ATS-A
 import type { ApiBoardDescriptor, KindTerms } from './types';
 import { UKG } from './ukg'; // v38 ATS-D
@@ -91,6 +97,12 @@ export const API_BOARDS = [
   CLEARCOMPANY, // v39 ATS
   UKGREADY, // v39 ATS
   BULLHORN, // v39 BULL
+  HIBOB, // v391 MORE-A
+  EIGHTFOLD, // v391 MORE-A
+  TALEOBE, // v391 MORE-A
+  JIBE, // v391 MORE-B
+  ISOLVEDHIRE, // v391 MORE-B
+  HIREOLOGY, // v391 MORE-B
 ] as const satisfies readonly ApiBoardDescriptor[];
 
 /** Every board kind's API part, as the base type. */
@@ -175,8 +187,16 @@ export const BOARD_NEW_READ_KIND_OF: Readonly<Partial<Record<string, NewReadKind
   BOARDS.filter((board) => board.readKind).map((board) => [board.board.kind, board.readKind!]),
 );
 
-/** The board kinds that read no outside host of their own (sources.ts NO_ROBOTS_KINDS). */
-export const BOARD_NO_ROBOTS_KINDS: readonly BoardSourceKind[] = BOARDS.filter((board) => board.noRobots).map((board) => board.board.kind as BoardSourceKind);
+/**
+ * The board kinds whose sources' robots.txt verdict is `not_applicable` (sources.ts NO_ROBOTS_KINDS): those that say so
+ * (`noRobots`: Workday's one-posting kind, whose reads ask each tenant's robots.txt themselves) and, v391 ROBOTS (SP v391
+ * PLAN R0, R-e), every kind that reads its API alone (@tailorit/shared/sourcing isApiOnlyBoard: its runs ask no
+ * robots.txt). A kind that reads pages too (iCIMS, Teamtailor, Join...), Workday's career sites, career sites and
+ * Bullhorn's portals keep their verdicts.
+ */
+export const BOARD_NO_ROBOTS_KINDS: readonly BoardSourceKind[] = BOARDS.filter((board) => board.noRobots || isApiOnlyBoard(board.board)).map(
+  (board) => board.board.kind as BoardSourceKind,
+);
 
 /** The settings a sources file carries of each board kind (source-transfer.ts TRANSFER_CONFIG_KEYS). */
 export const BOARD_TRANSFER_KEYS: Readonly<Partial<Record<string, readonly string[]>>> = Object.fromEntries(

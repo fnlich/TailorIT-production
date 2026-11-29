@@ -14,7 +14,7 @@ import { holdOf } from '../hosts'; // v37 INT-B
 import { salaryFromText, storedSourceJobId } from '../normalize';
 import { RobotsRefusal } from '../robots';
 import { BAMBOOHR_BOARD, BAMBOOHR_OWN_LABELS, bamboohrCompany } from '@tailorit/shared/sourcing'; // v38 FRAME: the board registry's rules
-import { IngestError, SourceNotFoundError, type FetchFailure, type ListingValidators, type RawPosting, type RawSalary } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type FetchFailure, type ListingValidators, type RawPosting, type RawSalary } from '../types';
 import { isRecord, nameFromSlug, num, records, str, type Json } from './common';
 import { conditionalOf, defineAdapter, notModifiedResult } from './define';
 import { loadReadFailures, orderByFailures, saveReadFailures, type ReadFailures } from './read-failures'; // v37 FIX-37A (F8)
@@ -148,7 +148,7 @@ async function onTenant(
 export function bamboohrFeedOf(config: Record<string, unknown>): { company: string; host: string; url: string } {
   const company = bamboohrCompany(str(config.company) ?? '');
   const host = company ? BAMBOOHR_BOARD.hostOf({ company }) : null;
-  if (!host) throw new IngestError('This source has no BambooHR company name ({company}.bamboohr.com). Edit the source and add it.');
+  if (!host) throw new SourceNeedsSettingError('This source has no BambooHR company name ({company}.bamboohr.com). Edit the source and add it.');
   return { company, host, url: `https://${host}/careers/list` };
 }
 

@@ -20,12 +20,8 @@ export function notReadAdapter(kind: SourceKind, label: string, hosts: readonly 
   });
 }
 
-export const successFactorsAdapter = notReadAdapter(
-  'successfactors',
-  'SAP SuccessFactors career site',
-  ['*.successfactors.com', '*.successfactors.eu'],
-  "SAP SuccessFactors' career sites ask every robot not to read any page (robots.txt).",
-);
+// v391 NPLAT (SP v391 PLAN N-a): SAP SuccessFactors is read since v3.9.1 (adapters/successfactors.ts): its never-read
+// adapter went.
 
 export const phenomAdapter = notReadAdapter('phenom', 'Phenom career site', ['*.phenompro.com'], 'Phenom sites check every visitor for robots.');
 

@@ -81,6 +81,9 @@ export const RECRUITEE_BOARD = defineBoard({
   },
   detail: (config) =>
     configWords(config, 'company') ? `Company ${configWords(config, 'company')} (${configWords(config, 'company')}.recruitee.com)` : null,
+  // v391 ROBOTS (SP v391 PLAN R0): a company's offers API (/api/offers/).
+  apiEndpoints: [{ path: String.raw`^/api/offers/` }],
+  readsApiOnly: true, // its runs and its postings' reads ask these alone
   examples: [
     {
       link: 'https://acme-robotics.recruitee.com/o/senior-robotics-engineer?jr_id=0a1b2c3d',

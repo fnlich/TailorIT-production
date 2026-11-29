@@ -107,6 +107,11 @@ export const BAMBOOHR_BOARD = defineBoard({
   },
   detail: (config) =>
     configWords(config, 'company') ? `Company ${configWords(config, 'company')} (${configWords(config, 'company')}.bamboohr.com)` : null,
+  // v391 ROBOTS (SP v391 PLAN R0): a company's JSON job list and a job's detail; its careers page (read for the company's name) obeys robots.txt.
+  apiEndpoints: [
+    { path: String.raw`^/careers/list$` },
+    { path: String.raw`^/careers/[^/]+/detail$` },
+  ],
   examples: [
     {
       link: 'https://acme-robotics.bamboohr.com/careers/41?source=aWQ9MTA%3D',

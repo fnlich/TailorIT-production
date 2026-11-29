@@ -47,6 +47,9 @@ export interface OneLinkFieldsProps {
   companyRef?: Ref<HTMLInputElement>;
 }
 
+/** v391 FIX-U (SP v391 FIXES-391 D9): its fields are 44 px tall on a phone (Add job's "Save for me only" and details). */
+const PHONE_TALL = 'max-sm:h-11';
+
 export function OneLinkFields({ details, onChange, limits, disabled = false, errors = {}, required = [], titleRef, companyRef }: OneLinkFieldsProps) {
   const set = (key: keyof LinkDetails) => (value: string) => onChange({ ...details, [key]: value });
   const optional = (key: keyof LinkDetails) => !required.includes(key);
@@ -55,6 +58,7 @@ export function OneLinkFields({ details, onChange, limits, disabled = false, err
       <Field label="Company" optional={optional('company')} required={!optional('company')} error={errors.company}>
         <Input
           ref={companyRef}
+          className={PHONE_TALL}
           value={details.company}
           maxLength={limits.company}
           autoComplete="organization"
@@ -65,6 +69,7 @@ export function OneLinkFields({ details, onChange, limits, disabled = false, err
       <Field label="Job title" optional={optional('title')} required={!optional('title')} error={errors.title}>
         <Input
           ref={titleRef}
+          className={PHONE_TALL}
           value={details.title}
           maxLength={limits.title}
           autoComplete="off"
@@ -82,10 +87,11 @@ export function OneLinkFields({ details, onChange, limits, disabled = false, err
         />
       </Field>
       <Field label="Rate" optional hint='The pay as written ("$40/hr", "90k-110k"), used when the description states none.'>
-        <Input value={details.rate} maxLength={limits.rate} autoComplete="off" disabled={disabled} onChange={(event) => set('rate')(event.target.value)} />
+        <Input className={PHONE_TALL} value={details.rate} maxLength={limits.rate} autoComplete="off" disabled={disabled} onChange={(event) => set('rate')(event.target.value)} />
       </Field>
       <Field label="Location" optional>
         <Input
+          className={PHONE_TALL}
           value={details.location}
           maxLength={limits.location}
           autoComplete="off"

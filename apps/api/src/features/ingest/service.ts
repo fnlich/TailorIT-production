@@ -6,6 +6,7 @@ import { assertNewReadAllowed, NewReadRefusedError } from '../../core/http/ident
 import { OutboundRefusedError } from '../../core/http/outbound';
 import { defaultSiteTransport } from '../../core/http/reader/transport'; // v39 FIX-P (beh-L2)
 import { refuse } from '../../core/http/refuse';
+import { robotsAppliesTo } from '../../core/http/robots-exemptions'; // v391 ROBOTS (SP v391 PLAN R-a)
 import { dayOf, ensureDayPartition, JOB_POSTINGS_RAW } from '../../core/db/pg/maintenance/partitions';
 import type { DbClient, DbTx } from '../../core/db/types';
 import { ADAPTERS } from './adapters/index';
@@ -30,6 +31,7 @@ import {
 import {
   IngestError,
   SCHEDULED_KINDS,
+  SourceNeedsSettingError, // v391 FIX-U
   SourceNotFoundError,
   UNRUN_KINDS,
   type ListingValidators,
@@ -270,9 +272,22 @@ function errorCodeOf(error: unknown): string {
   if (error instanceof RobotsRefusal) return `robots_${error.reason}`;
   if (error instanceof SourceNotFoundError) return 'not_found';
   if (error instanceof IngestHttpError) return error.status > 0 ? `http_${error.status}` : 'unreachable';
+  if (needsSetting(error)) return 'needs_setting'; // v391 FIX-U (ux-L8)
   if (error instanceof IngestError) return 'invalid';
   return 'error';
 }
+
+// v391 FIX-U (SP v391 FIXES-391 D9, ux-L8): a run refused in words until an admin gives its source a setting (v3.9.1's
+// Dover id, Dayforce site and "type its Company name" of HiBob, SuccessFactors, UKG Ready, Jibe, isolved Hire and
+// Hireology; every older "This source has no ... Edit the source and add it.") is `needs_setting`, not `invalid`: no
+// answer was asked for, so none "could not be read". Its words are the run's error (Admin › Runs, the source's sheet).
+// v391 INT-2 (the coordinator's decision): by its class alone, never by its words: every such refusal throws
+// SourceNeedsSettingError (ingest/types.ts; v391-fixu-needs-setting.test.ts holds every adapter to it).
+/** Whether a run's error is a refusal until its source has a setting (SourceNeedsSettingError). */
+export function needsSetting(error: unknown): boolean {
+  return error instanceof SourceNeedsSettingError;
+}
+// end v391 FIX-U
 
 const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -364,13 +379,18 @@ function clientFor(deps: AppDeps, userAgent: string, priority?: () => TurnPriori
     ...(priority ? { priority } : {}),
     // v39 INT (C1): the read's own words in a refusal (`what`). v39 FIX-P (beh-L2): an address-checked read's robots.txt
     // is read the same way (publicAddressOnly), through the site reader's transport (its connect-time address check).
-    robots: (url, signal, what, publicAddressOnly) =>
-      assertRobotsAllow(client!, url.host, [`${url.pathname}${url.search}`], {
+    // v391 ROBOTS (SP v391 PLAN R0, R-a): the robots policy's one place: a request to a job platform's job data API
+    // (robotsAppliesTo false: a board kind's declared apiEndpoints, Workday's never) is made without robots.txt; every
+    // other address asks it (a platform's pages too), each redirect hop by its own address.
+    robots: async (url, signal, what, publicAddressOnly) => {
+      if (!robotsAppliesTo(url)) return;
+      await assertRobotsAllow(client!, url.host, [`${url.pathname}${url.search}`], {
         signal,
         now: () => deps.now().getTime(),
         ...(what ? { what } : {}),
         ...(publicAddressOnly ? { publicAddressOnly: true } : {}),
-      }),
+      });
+    },
     siteTransport: () => deps.services.siteReaderTransport ?? defaultSiteTransport(), // v39 FIX-P (beh-L2)
   });
   client = http;

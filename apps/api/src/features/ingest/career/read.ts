@@ -6,7 +6,7 @@ import { siteReader, type SiteReadResult } from '../../../core/seams';
 import { HostHeldError } from '../http';
 import { RobotsRefusal } from '../robots';
 import type { RobotsCheck } from './guards';
-import { careerSiteRefusalOfHost } from './platforms'; // v38 FIX-C (D3)
+import { neverReadRefusalOfHost } from './platforms'; // v38 FIX-C (D3); v391 ROBOTS (R-h): the never-read half
 import { CareerPagesOffError, CareerSiteOptedOutError } from './switch';
 
 // v30 S5: one career-site read through the shared reader (core/seams.ts siteReader, E2's; purpose `career_page`), with
@@ -77,7 +77,7 @@ export async function readPage(
   const host = hostOf(address);
   // v38 FIX-C (SP v38 FIXES-38 D3): a host TailorIT never reads (SuccessFactors, Phenom, JobDiva) is asked nothing, its
   // robots.txt neither: the run stops (a career site kept on one from before is refused at its start: run.ts).
-  const never = careerSiteRefusalOfHost(host);
+  const never = neverReadRefusalOfHost(host); // v391 ROBOTS (R-h)
   if (never) return { kind: 'stop', error: new OutboundRefusedError(never) };
   const verdict = await robots.verdict(address);
   if (verdict === 'disallowed') return { kind: 'disallowed' };

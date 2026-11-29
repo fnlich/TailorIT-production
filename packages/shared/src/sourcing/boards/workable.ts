@@ -49,6 +49,13 @@ export const WORKABLE_BOARD = defineBoard({
     return tenantLabelOfHost(host, '.workable.com');
   },
   detail: (config) => `Account ${configWords(config, 'account')}`,
+  // v391 ROBOTS (SP v391 PLAN R0): Workable's job API on apply.workable.com (an account, its job list, a job).
+  apiEndpoints: [
+    { hosts: String.raw`^apply\.workable\.com$`, path: String.raw`^/api/v1/accounts/` },
+    { hosts: String.raw`^apply\.workable\.com$`, path: String.raw`^/api/v1/widget/accounts/` },
+    { hosts: String.raw`^apply\.workable\.com$`, path: String.raw`^/api/v2/accounts/` },
+  ],
+  readsApiOnly: true, // its runs and its postings' reads ask these alone
   examples: [
     {
       link: 'https://apply.workable.com/acme-robotics/j/0A1B2C3D4E/?utm_medium=social',

@@ -93,6 +93,11 @@ export const TEAMTAILOR_BOARD = defineBoard({
   },
   detail: (config) =>
     configWords(config, 'company') ? `Company ${configWords(config, 'company')} (${configWords(config, 'company')}.teamtailor.com)` : null,
+  // v391 ROBOTS (SP v391 PLAN R0): a company's JSON and RSS job feeds; a job's own page (read when the feed no longer lists it) obeys robots.txt.
+  apiEndpoints: [
+    { path: String.raw`^/jobs\.json$` },
+    { path: String.raw`^/jobs\.rss$` },
+  ],
   examples: [
     {
       link: 'https://acme-robotics.teamtailor.com/jobs/1234567-senior-robotics-engineer?promotion=876543-linkedin',

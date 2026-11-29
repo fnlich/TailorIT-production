@@ -25,8 +25,23 @@ function hostLinkRead(address: string): (BoardLinkRead & { descriptor: BoardDesc
   return board && own ? { kind: board.kind as BoardSourceKind, ...own, url: address, ats: null, descriptor: board } : null;
 }
 
+// v391 SR (SP v391 PLAN K-sr, K9): a kind whose own reader comes first on its hosts (BoardDescriptor.parseLinkFirst:
+// SmartRecruiters, whose /<Company>/<uuid> the pinned parseAtsUrl reads as a number when the uuid's first group is all
+// digits). A link it reads is its posting; parseAtsUrl's reading rides along only where it names the same posting.
+function firstLinkRead(address: string): BoardLinkRead | null {
+  const url = boardUrlOf(address);
+  const board = url ? boardDescriptorOfHost(boardHostOf(url)) : null;
+  const own = board?.parseLinkFirst ? board.parseLink?.(url!) : null;
+  if (!board || !own) return null;
+  const ats = parseAtsUrl(address);
+  const same = ats !== null && ats.kind === board.atsKind && ats.board === own.board && ats.externalId === own.externalId;
+  return { kind: board.kind as BoardSourceKind, ...own, url: address, ats: same ? ats : null };
+}
+
 /** The posting a link names on a board kind's platform (see the top), or null. */
 export function readBoardLink(address: string): BoardLinkRead | null {
+  const first = firstLinkRead(address); // v391 SR (K9)
+  if (first) return first;
   const ats = parseAtsUrl(address);
   if (ats) {
     const board = boardOfAtsKind(ats.kind);

@@ -54,6 +54,9 @@ export const LEVER_BOARD = defineBoard({
     LEVER_HOSTS.has(boardHostOf(url)) && parts[0] && !NOT_A_BOARD.has(parts[0].toLowerCase()) ? parts[0] : null,
   cleanLink: leverPostingLink, // v38 ATS-A
   detail: (config) => `Site ${configWords(config, 'site')}${configWords(config, 'region') === 'eu' ? ' (EU)' : ''}`,
+  // v391 ROBOTS (SP v391 PLAN R0): its sites' job data: Lever's postings API (the EU's for an EU site).
+  apiEndpoints: [{ hosts: String.raw`^api(?:\.eu)?\.lever\.co$`, path: String.raw`^/v0/postings/` }],
+  readsApiOnly: true, // its runs and its postings' reads ask these alone
   examples: [
     {
       link: 'https://jobs.lever.co/acmerobotics/0b9a5f7e-1c2d-4e3f-8a9b-0c1d2e3f4a5b?lever-source=LinkedIn',

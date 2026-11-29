@@ -5,6 +5,7 @@ import {
   BOARD_DESCRIPTORS,
   boardDescriptorOf,
   icimsBoardOfTyped,
+  isApiOnlyBoard, // v391 DAYFORCE
   sourceNameOf, // v39 FIX-W
   workableJobsCompanyOf, // v39 FIX-W
   JOB_SOURCE_ROBOTS_LABEL,
@@ -213,7 +214,11 @@ export function linksOnlyBoard(source: { kind: JobSourceKind }): BoardDescriptor
 
 /** v38 FIX-APP (REVIEW38-ux L10): robots.txt in words: a links-only kind with no source-level verdict asks it on each read. */
 export function robotsLabelOf(source: { kind: JobSourceKind; robotsStatus: JobSourceRobotsStatus }): string {
-  return source.robotsStatus === 'not_applicable' && linksOnlyBoard(source) ? 'Checked on each read' : JOB_SOURCE_ROBOTS_LABEL[source.robotsStatus];
+  // v391 DAYFORCE: so does a kind that runs with no source-level verdict and reads pages beside its API (Dayforce's job
+  // pages, beside its feed); a kind that reads its API alone says "Not applied (job platform API)".
+  const board = boardDescriptorOf(source.kind);
+  const perRead = linksOnlyBoard(source) !== null || (board !== null && board.row.runs && !isApiOnlyBoard(board));
+  return source.robotsStatus === 'not_applicable' && perRead ? 'Checked on each read' : JOB_SOURCE_ROBOTS_LABEL[source.robotsStatus];
 }
 // end v38 FIX-APP
 
@@ -525,6 +530,56 @@ export function companyNameHint(kind: AddableKind): string {
   // v38 FRAME: a field-added board kind's descriptor may say why (BambooHR's).
   return boardDescriptorOf(kind)?.addSource?.companyHint ?? "Shown when the board doesn't name the company.";
 }
+
+// v391 FIX-U (SP v391 FIXES-391 D9, ux-L5): a disabled Add source (and Test) says why it is off: the first thing the form
+// still needs, in the order of its fields. A required Company name (HiBob's, SuccessFactors', UKG Ready's, ADP's) was
+// said only by the API, which a disabled button never reaches.
+
+/** Under Career site address while what was typed names no public host (the dialog's words). */
+export const CAREER_SITE_INVALID = 'Enter a public address such as careers.acme.com.';
+
+/** What Add source's form holds (the dialog's draft, the chosen field kind's field as `field`). */
+export interface AddSourceForm {
+  token: string;
+  site: string;
+  board: string;
+  account: string;
+  siteUrl: string;
+  workdayUrl: string;
+  field: string;
+  companyName: string;
+}
+
+/** Why Add source is off: its words, and whether a field already shows them (then only the buttons are described by them). */
+export interface AddSourceWhyOff {
+  text: string;
+  underField: boolean;
+}
+
+/** Why Add source can't be pressed yet (the first thing missing), or null when the form is complete. */
+export function addSourceWhyOff(kind: AddableKind, form: AddSourceForm): AddSourceWhyOff | null {
+  const empty = (value: string) => value.trim() === '';
+  const said = (text: string): AddSourceWhyOff => ({ text, underField: false });
+  if (kind === 'greenhouse' && empty(form.token)) return said('Enter the board token.');
+  if (kind === 'lever' && empty(form.site)) return said('Enter the site name.');
+  if (kind === 'ashby' && empty(form.board)) return said('Enter the job board name.');
+  if (kind === 'workable' && empty(form.account)) return said('Enter the account name.');
+  if (kind === 'career_site' && careerSiteHost(form.siteUrl) === null) {
+    return empty(form.siteUrl) ? said("Enter the career site's address.") : { text: CAREER_SITE_INVALID, underField: true };
+  }
+  if (kind === 'workday_site') {
+    if (empty(form.workdayUrl)) return said('Paste the address of a page of the career site.');
+    const problem = workdayAddressProblem(form.workdayUrl);
+    if (problem !== null) return { text: problem, underField: true };
+  }
+  const add = (FIELD_KINDS as readonly string[]).includes(kind) ? boardDescriptorOf(kind)?.addSource : undefined;
+  if (add) {
+    if (fieldBoardOf(kind, form.field) === null) return empty(form.field) ? said(add.required) : { text: add.invalid, underField: true };
+    if (add.companyRequired !== undefined && empty(form.companyName)) return said(add.companyRequired);
+  }
+  return null;
+}
+// end v391 FIX-U
 
 // v37 BOARDS (SP v37 PLAN B3): a source's Terms editor (status, terms page, note), every kind's. The API checks again.
 

@@ -31,7 +31,7 @@ export const JOB_SOURCE_ROBOTS_LABEL: Record<JobSourceRobotsStatus, string> = {
   unchecked: 'Not checked',
   allowed: 'Allowed',
   disallowed: 'Disallowed',
-  not_applicable: 'Not needed (keyed API)',
+  not_applicable: 'Not applied (job platform API)', // v391 ROBOTS (SP v391 PLAN R0, R-e): was "Not needed (keyed API)"
   error: 'Could not be read',
 };
 
@@ -153,6 +153,7 @@ export const JOB_SOURCE_RUN_ERROR_CODES = [
   'workday_paused', // v37 FIX-LANE
   'bamboohr_paused', // v37 INT-2b (E1)
   'icims_paused', // v37 INT-2b (E1)
+  'needs_setting', // v391 FIX-U (ux-L8): refused in words until an admin gives the source a setting
 ] as const;
 export type JobSourceRunErrorCode = (typeof JOB_SOURCE_RUN_ERROR_CODES)[number];
 /**
@@ -176,6 +177,7 @@ export const JOB_SOURCE_RUN_ERROR_LABEL: Record<JobSourceRunErrorCode, string> =
   not_found: 'Board not found',
   unreachable: 'The host did not answer',
   invalid: 'The answer could not be read',
+  needs_setting: 'The source needs a setting', // v391 FIX-U (ux-L8): Admin › Runs and the sheet show the run's own words too
   interrupted: 'Stopped before it finished',
   error: 'Something went wrong',
 };

@@ -29,8 +29,9 @@ export function verificationMark(item: { held?: boolean; verification?: JobVerif
 
 /**
  * v38 FIX-APP (REVIEW38-ux L3): a link on a site TailorIT never reads: its reason is the platform's lasting answer (a bot
- * check on every page, the employer's own login), or robots.txt's refusal on a platform TailorIT never reads (SAP
- * SuccessFactors). Its job is its adder's for good: no Retry read (it would only spend a try and answer the same).
+ * check on every page, the employer's own login), or robots.txt's refusal on a platform TailorIT never reads
+ * (ClearCompany; v391 NPLAT: SAP SuccessFactors is read since v3.9.1). Its job is its adder's for good: no Retry read (it
+ * would only spend a try and answer the same).
  */
 export function isNeverRead(reason: JobVerifyReason | null | undefined, url?: string | null): boolean {
   return reason === 'bot_check' || reason === 'needs_login' || (reason === 'robots' && isNeverReadLink(url));

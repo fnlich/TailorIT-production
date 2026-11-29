@@ -3,7 +3,7 @@ import { assertNewReadAllowed, type NewReadKind } from '../../../core/http/ident
 import { GEM_API_HOST, GEM_JOBS_HOST, gemBoard, gemPostLink } from '@tailorit/shared/sourcing';
 import type { CompanyFacts } from '../boards/types';
 import type { IngestHttp } from '../http';
-import { IngestError, SourceNotFoundError, type FetchFailure, type RawPosting } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type FetchFailure, type RawPosting } from '../types';
 import { keepBamboohrCompanyName as keepCompanyName } from './bamboohr';
 import { arrangementOf, isRecord, nameFromSlug, records, str, type Json } from './common';
 import { defineAdapter } from './define';
@@ -34,7 +34,7 @@ const GEM_POST_ID = /^[A-Za-z0-9_-]{6,200}$/;
 /** A Gem source's board; throws IngestError for none. */
 export function gemBoardOf(config: Record<string, unknown>): string {
   const board = gemBoard(str(config.board) ?? '');
-  if (!board) throw new IngestError('This source has no Gem board (jobs.gem.com/<board>). Edit the source and add it.');
+  if (!board) throw new SourceNeedsSettingError('This source has no Gem board (jobs.gem.com/<board>). Edit the source and add it.');
   return board;
 }
 

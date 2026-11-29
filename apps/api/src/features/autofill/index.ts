@@ -19,6 +19,7 @@ import { createAutofillProfileRouter } from './profile/router';
 import { createAutofillResumesRouter } from './resumes-router';
 import { createAutofillSiteRequestsRouter } from './site-requests';
 import { createAutofillClosedRouter } from './closed-router'; // v30 X1-API
+import { createAutofillReportRouter } from './report-router'; // v391 AUTO
 
 const PRUNE_EVERY_MS = 60 * 60_000;
 /** Finished autofill AI tasks go an hour after they finish (AUTOFILL_TASK_RETENTION_MS), checked this often. */
@@ -91,6 +92,8 @@ export const autofillFeature: Feature = {
     { path: '/api/autofill', router: createAutofillFormsRouter, acting: ACTING.AUTOFILL_FORMS_ACTING /* v33 SHARE-6 */ },
     // v30 X1-API: autofill API 9's closed-link report (POST /jobs/:jobId/closed).
     { path: '/api/autofill', router: createAutofillClosedRouter, acting: ACTING.AUTOFILL_CLOSED_ACTING /* v33 SHARE-6 */ },
+    // v391 AUTO: the extension's automatic job adds (POST /jobs/report).
+    { path: '/api/autofill', router: createAutofillReportRouter, acting: ACTING.AUTOFILL_REPORT_ACTING },
   ],
   start: startAutofill,
 };

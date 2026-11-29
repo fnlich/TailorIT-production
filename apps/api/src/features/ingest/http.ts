@@ -40,7 +40,8 @@ function assertNotNeverRead(address: string | URL): void {
 //   - a held host, or one whose next slot is more than maxTurnWaitMs ahead, refuses the request at once (HostHeldError);
 //   - conditional GETs (`etag`, `lastModified`: If-None-Match, If-Modified-Since): a 304 is an answer;
 //   - robots.txt before every read (the `robots` hook: features/ingest/service.ts wires robots.ts to it), but the read
-//     of robots.txt itself (`robots: false`);
+//     of robots.txt itself (`robots: false`); v391 ROBOTS: the hook asks no robots.txt of a request to a job
+//     platform's job data API (core/http/robots-exemptions.ts robotsAppliesTo; never Workday's);
 //   - every answer read to at most `maxBytes` (INGEST_ANSWER_MAX_BYTES for the service's reads); gzip is accepted
 //     (fetch asks for it and unpacks it).
 //
@@ -766,3 +767,78 @@ export function createIngestHttp(options: IngestHttpOptions): IngestHttp {
 
   return { getJson };
 }
+
+// v391 ROBOTS (SP v391 PLAN R-j; the owner, 2026-11-27: "Follow Dayforce's redirect") ------------- one allowed redirect
+
+/** What a one-redirect read allows of the one hop it may follow (getJsonOneRedirect). */
+export interface OneRedirectRule {
+  /** The hosts the hop may go to (lower case, no trailing dot): a pattern anchored at both ends. */
+  readonly host: RegExp;
+}
+
+/** A one-redirect read's answer: the last answer, and the address the one hop went to (null when none was followed). */
+export interface OneRedirectAnswer extends HttpAnswer {
+  redirectedTo: string | null;
+}
+
+/** A redirect's status (3xx; a conditional GET's 304 is an answer). */
+const isRedirectStatus = (status: number) => status >= 300 && status < 400 && status !== 304;
+
+/** v391 ROBOTS (R-j): a redirect a one-redirect read does not follow (nothing more was sent). */
+export class OneRedirectRefusedError extends IngestHttpError {
+  constructor(message: string, status: number, url: string) {
+    super(message, status, url);
+    this.name = 'OneRedirectRefusedError';
+  }
+}
+
+/**
+ * Why a redirect's address is not the one hop a one-redirect read follows, or null when it is: an https address with no
+ * user name, password or port, on a host `rule` allows, whose path AND query are the first request's byte for byte.
+ */
+export function oneRedirectProblem(first: URL, location: string | null | undefined, rule: OneRedirectRule): string | null {
+  if (!location) return 'it named no address';
+  let next: URL;
+  try {
+    next = new URL(location, first);
+  } catch {
+    return 'it named an address that is not one';
+  }
+  if (next.protocol !== 'https:') return 'it left https';
+  if (next.username || next.password || next.port) return 'it named a user, a password or a port';
+  if (!rule.host.test(next.hostname.toLowerCase())) return `${next.hostname} is not a host this read may go to`;
+  if (next.pathname !== first.pathname || next.search !== first.search) return 'it changed the path or the query';
+  return null;
+}
+
+/**
+ * v391 ROBOTS (SP v391 PLAN R-j): a read that follows at most ONE redirect, of one exact kind (Dayforce's job feed:
+ * www.dayforcehcm.com sends a feed's read on to its client's regional <region>-services.dayforcehcm.com, the same path and
+ * query). Request 1 goes out with followRedirects false: its answer is the answer unless it is a 3xx. A 3xx is followed
+ * once, only when its Location passes oneRedirectProblem (https, no user, password or port, a host `rule` allows, the path
+ * and the query unchanged): request 2 is that address, again with followRedirects false. Both are requests of their own:
+ * each takes its own turn on its host's lane, asks the robots policy for its own address (a job platform's data asks no
+ * robots.txt) and goes out the address-checked way (publicAddressOnly: a name that resolves to an address that is not
+ * public is refused, nothing sent). Any other 3xx, and a 3xx answering request 2, fails (OneRedirectRefusedError), nothing
+ * more sent. Not allowRedirectHost: that follows up to MAX_REDIRECTS hops and checks neither path nor query.
+ */
+export async function getJsonOneRedirect(
+  http: IngestHttp,
+  url: string,
+  rule: OneRedirectRule,
+  options: Omit<GetJsonOptions, 'followRedirects' | 'allowRedirectHost' | 'publicAddressOnly'> = {},
+): Promise<OneRedirectAnswer> {
+  const request: GetJsonOptions = { ...options, followRedirects: false, publicAddressOnly: true };
+  const first = await http.getJson(url, request);
+  if (!isRedirectStatus(first.status)) return { ...first, redirectedTo: null };
+  const firstUrl = new URL(url);
+  const problem = oneRedirectProblem(firstUrl, first.location, rule);
+  if (problem) throw new OneRedirectRefusedError(`${firstUrl.host} redirected a read TailorIT does not follow there: ${problem}.`, first.status, url);
+  const next = new URL(first.location!, firstUrl).href;
+  const second = await http.getJson(next, request);
+  if (isRedirectStatus(second.status)) {
+    throw new OneRedirectRefusedError(`${new URL(next).host} redirected again: TailorIT follows one redirect of this read, no more.`, second.status, next);
+  }
+  return { ...second, redirectedTo: next };
+}
+// end v391 ROBOTS

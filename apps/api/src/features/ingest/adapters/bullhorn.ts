@@ -6,7 +6,7 @@ import { isSiteHost } from '../../job-reviews/hosts';
 import { placeOfParts } from '../career/jsonld';
 import type { CompanyFacts } from '../boards/types';
 import { AddressRefusedReadError, type HttpAnswer, type IngestHttp } from '../http'; // v39 FIX-P (beh-L2): AddressRefusedReadError
-import { IngestError, type FetchFailure, type RawPosting, type RawSalary } from '../types';
+import { IngestError, SourceNeedsSettingError, type FetchFailure, type RawPosting, type RawSalary } from '../types';
 import { isRecord, num, periodOf, records, str, type Json } from './common';
 import { defineAdapter } from './define';
 
@@ -72,7 +72,7 @@ export class BullhornSettingsError extends IngestError {
 export function bullhornPortalOfSource(config: Record<string, unknown>): BullhornPortal {
   const portal = bullhornPortalOfConfig(config);
   // A public name only (never a local or private one).
-  if (!portal || !isSiteHost(portal.host)) throw new IngestError("This source has no Bullhorn portal address (…/wp-content/plugins/bullhorn-oscp/). Edit the source and add it.");
+  if (!portal || !isSiteHost(portal.host)) throw new SourceNeedsSettingError("This source has no Bullhorn portal address (…/wp-content/plugins/bullhorn-oscp/). Edit the source and add it.");
   return portal;
 }
 

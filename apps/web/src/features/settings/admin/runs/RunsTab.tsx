@@ -282,7 +282,8 @@ export function RunsTab({ sourceId, onSourceChange }: { sourceId: number | null;
           ) : (
             <RunStatusBadge status={run.status} />
           )}
-          <RunErrorLine code={run.errorCode} />
+          {/* v391 FIX-U (ux-L8): a needs_setting run shows its words. */}
+          <RunErrorLine code={run.errorCode} error={run.error} />
         </div>
       ),
     },

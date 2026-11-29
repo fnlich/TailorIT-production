@@ -1,5 +1,5 @@
 import type { SalaryPeriod, WorkArrangement } from '@tailorit/shared';
-import { IngestError } from '../types';
+import { SourceNeedsSettingError } from '../types';
 
 // Small readers shared by the board adapters: the board's own JSON is untrusted, so every field is checked.
 
@@ -28,7 +28,7 @@ export function records(value: unknown): Json[] {
 /** A required text value of a source's config ("token", "site", "board"). */
 export function configText(config: Record<string, unknown>, key: string, what: string): string {
   const value = str(config[key]);
-  if (!value) throw new IngestError(`This source has no ${what}. Edit the source and add it.`);
+  if (!value) throw new SourceNeedsSettingError(`This source has no ${what}. Edit the source and add it.`);
   return value;
 }
 

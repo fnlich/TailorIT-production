@@ -139,6 +139,9 @@ export const ORACLE_BOARD = defineBoard({
     const site = oracleSiteOfConfig(config);
     return site ? `Site ${site.siteNumber} on ${site.host}` : configWords(config, 'site') || null;
   },
+  // v391 ROBOTS (SP v391 PLAN R0): Oracle Recruiting Cloud's REST resources (a site's requisitions, one requisition's details).
+  apiEndpoints: [{ path: String.raw`^/hcmRestApi/resources/latest/recruitingCEJobRequisition(?:s|Details)$` }],
+  readsApiOnly: true, // its runs and its postings' reads ask these alone
   examples: [
     {
       link: 'https://acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/104233?utm_source=linkedin&utm_medium=jobboard',

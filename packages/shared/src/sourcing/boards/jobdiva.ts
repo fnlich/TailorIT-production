@@ -67,6 +67,7 @@ export const JOBDIVA_BOARD = defineBoard({
     name: 'JobDiva',
   },
   detail: (config) => (configWords(config, 'board') ? `Portal ${configWords(config, 'board').slice(0, 12)}…` : null),
+  neverRead: 'bot_check', // v391 ROBOTS (SP v391 PLAN R-g): never read: a bot check guards every portal
   examples: [
     {
       link: 'https://www2.jobdiva.com/portal/?a=q8w7e6r5t4y3u2i1o0p9a8s7d6f5g4h3j2k1l0z9x8c7v6b5n4m3q2w1e0r9t8y7&compid=-1&jr_id=6b0613b5aa11#/jobs/12345678?jobtitle=Robotics%20Engineer',

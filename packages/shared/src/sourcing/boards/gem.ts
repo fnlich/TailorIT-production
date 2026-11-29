@@ -101,6 +101,9 @@ export const GEM_BOARD = defineBoard({
     companyHint: "Gem doesn't name the company: TailorIT reads it from each post's first heading. Type it to choose it yourself.",
   },
   detail: (config) => (configWords(config, 'board') ? `Board ${configWords(config, 'board')} (jobs.gem.com)` : null),
+  // v391 ROBOTS (SP v391 PLAN R0): Gem's job board API (a board's job posts, one post).
+  apiEndpoints: [{ hosts: String.raw`^api\.gem\.com$`, path: String.raw`^/job_board/v0/` }],
+  readsApiOnly: true, // its runs and its postings' reads ask these alone
   examples: [
     {
       link: 'https://jobs.gem.com/acme-robotics-inc-/am9icG9zdDpBY21lUm9ib3RpY3MwMQ?jr_id=6ab13a57d43e',

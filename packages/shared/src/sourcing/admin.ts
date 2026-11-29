@@ -172,6 +172,12 @@ export const AdminSourceRowSchema = z.object({
   /** Off, found by discovery or an admin's import, and never turned on: "Waiting for an admin". */
   waitingForAdmin: z.boolean().optional(),
   // end v36 SOURCES
+  /**
+   * v391 FIX-S (SP v391 FIXES-391 D4): what the source learnt by itself and how, for an admin to check before turning it
+   * on (its kind's learntWords: a Dover company's id, 'Dover id learnt from a person's link, for "Acme Robotics"'); null
+   * (or absent: a server before v3.9.1) when it learnt nothing.
+   */
+  learnt: z.string().max(400).nullable().optional(),
 });
 export type AdminSourceRow = z.infer<typeof AdminSourceRowSchema>;
 

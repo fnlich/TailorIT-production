@@ -6,7 +6,7 @@ import type { CompanyFacts } from '../boards/types';
 import { jobPostingOf, jsonLdBlocksOf } from '../career/jsonld';
 import type { IngestHttp } from '../http';
 import { storedSourceJobId } from '../normalize';
-import { IngestError, SourceNotFoundError, type FetchFailure, type RawPosting } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type FetchFailure, type RawPosting } from '../types';
 import { isRecord, nameFromSlug, str, type Json } from './common';
 import { defineAdapter } from './define';
 import { runListedReads } from './listed-reads';
@@ -52,7 +52,7 @@ function isSearchPage(location: string | null): boolean {
 /** The company a source's config names (lower case), or IngestError. */
 export function careerplugCompanyOf(config: Record<string, unknown>): string {
   const company = careerplugCompany(str(config.company) ?? '');
-  if (!company) throw new IngestError('This source has no CareerPlug company (<company>.careerplug.com). Edit the source and add it.');
+  if (!company) throw new SourceNeedsSettingError('This source has no CareerPlug company (<company>.careerplug.com). Edit the source and add it.');
   return company;
 }
 

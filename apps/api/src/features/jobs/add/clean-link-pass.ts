@@ -1,11 +1,12 @@
 import { canonicalJobUrl, linkKey } from '@tailorit/shared';
-import { BOARD_DESCRIPTORS, GREENHOUSE_BOARD, type BoardDescriptor } from '@tailorit/shared/sourcing'; // v39 GH: GREENHOUSE_BOARD
+import { BOARD_DESCRIPTORS, boardDescriptorOf, GREENHOUSE_BOARD, type BoardDescriptor } from '@tailorit/shared/sourcing'; // v39 GH: GREENHOUSE_BOARD; v391 NPLAT: boardDescriptorOf
 import type { AppDeps } from '../../../core/context';
 import type { DailyStep } from '../../../core/feature';
 import { aliasValueHash } from '../../autofill/alias-key';
 import { storedPageAddress } from '../../autofill/lookup';
 import { storedSourceJobId } from '../../ingest/normalize';
 import { projectJobs } from '../search-projection/project';
+import { queueJobLinks } from './queue'; // v391 SR
 
 // v38 ATS-D (SP v38 FRAME's open item 3): when a platform gains a clean link (its board descriptor's cleanLink: REQUEST.md
 // "Clean job link", applied by canonicalJobUrl and linkKey from then on), the links TailorIT stored of it before keep
@@ -38,7 +39,8 @@ import { projectJobs } from '../search-projection/project';
 const MARK = 'v38:board-links';
 /** v39 GH (G2): Greenhouse's own pass's mark, and the kinds whose pass is not the v38 mark's. */
 const GREENHOUSE_MARK = 'v39:greenhouse-embeds';
-const OWN_PASS_KINDS: ReadonlySet<string> = new Set(['greenhouse']);
+/** v391 INT: and every kind of V391_LINK_PASSES (each under a mark of its own, below). */
+const ownPassKinds = (): ReadonlySet<string> => new Set(['greenhouse', ...V391_LINK_PASSES.map((pass) => pass.kind)]);
 const PASS_BATCH = 1000;
 
 /** The tables the pass rewrites, by name (the mark's and the log's words). */
@@ -62,7 +64,7 @@ const duplicateIn = (tally: Tally, table: Table) => {
  */
 export function cleaningBoards(): Array<{ kind: string; hosts: string }> {
   return (BOARD_DESCRIPTORS as readonly BoardDescriptor[])
-    .filter((board) => board.cleanLink && board.hosts && !OWN_PASS_KINDS.has(board.kind))
+    .filter((board) => board.cleanLink && board.hosts && !ownPassKinds().has(board.kind))
     .map((board) => ({ kind: board.kind, hosts: board.hosts! }));
 }
 
@@ -392,14 +394,141 @@ export async function greenhouseEmbedsPass(deps: AppDeps): Promise<number> {
   return tally.changed;
 }
 
+// v391 INT (SP v391 PLAN "Wave-2 settlements" 4; INT-BRIEF §3.4) ------------------------------------------------------
+// The kinds whose clean link changed in v3.9.1 re-clean their stored links once each, under a mark of their own, in ONE
+// list (V391_LINK_PASSES, in package order), run by one pass (kindLinksPass): the same tables and rules as above, on the
+// kind's hosts alone (a pass never rewrites another kind's rows), then what else its kind's pass does (`more`). A kind
+// on the list is never the v38 mark's (ownPassKinds).
+// v391 SR (SP v391 PLAN K-sr, K14; Wave-2 settlement 4) -------------------------------------------------------------
+// SmartRecruiters' clean link became the owner's https://jobs.smartrecruiters.com/<Company>/<postingId> (a posting's
+// page loses its slug; a one-click application and a referral page become /<Company>/<uuid>): its stored links are
+// re-cleaned once under a mark of its own, `v391:clean-links-smartrecruiters` (the same tables; the v38 mark listed it
+// for v3.8's form). Its one-click links were never read before (a bot check guards their page): their Couldn't verify
+// notes (reason `bot_check`, "Checks for robots", no Retry read) are re-opened (`unavailable`: Retry read shown) and a
+// person's own job of each is queued for one read (origin `recheck`, as robots-pass.ts queues its own), now that the
+// Posting API reads them by their uuid.
+
+// v391 DAYFORCE (SP v391 PLAN K-dayforce, K14): Dayforce's clean link keeps a link's locale and names en-US where the
+// link named none (https://jobs.dayforcehcm.com/{locale}/{company}/{site}/jobs/{id}, the owner's rule). The links stored
+// before v3.9.1 without a locale (Add job's, a tracker entry's, a verification's...) are re-cleaned once on Dayforce's
+// host under a mark of its own (the v38 mark lists Dayforce as done already): the same tables, the same rules (nothing
+// merged; a duplicate left as it was, counted and logged).
+// v391 DOVER (SP v391 PLAN K-dover, K12; the wave-2 settlement 4) ----------------------------------------------------
+// Every Dover link form now cleans to the job's page on jobs.dover.com (shared sourcing/boards/dover.ts: the owner's
+// app.dover.com/apply/<company>/<job>, the same page on app.dover.com or a company's <sub>.dover.com, jobs.dover.com's
+// ?src=): v3.9 kept such a link on its own host. This one-off pass re-cleans the rows stored on Dover's hosts once, under a
+// mark of its own (`v391:clean-links-dover`; the v38 mark's list never names Dover again), in the same tables; the host
+// a Couldn't verify note and an open queued read keep beside their link follows the link (Dover's is the only clean link
+// that moves its host). Nothing is merged (as above); a new install writes nothing.
+
+// v391 NPLAT (SP v391 PLAN N-a, N-b): SAP SuccessFactors (every SAP career host, sapsf.com's too) and UKG Ready (its
+// saashr.com hosts; `lang` dropped) under theirs.
+
+/** What a kind's pass does besides cleaning its links (see above): rows it changed, and its counts for the mark's record. */
+interface OwnPassMore {
+  changed: number;
+  record: Record<string, number>;
+}
+
+/** v391 INT: a kind re-cleaned once under its own mark (see above), and what else its pass does after the links. */
+export interface OwnLinkPass {
+  readonly kind: string;
+  readonly mark: string;
+  readonly more?: (deps: AppDeps, hosts: string, cleaned: number) => Promise<OwnPassMore>;
+}
+
+/** v391 SR: SmartRecruiters' own pass's mark (app_settings). */
+export const SMARTRECRUITERS_CLEAN_MARK = 'v391:clean-links-smartrecruiters';
+
+/** v391 INT: every v3.9.1 own-mark pass, in package order (SR, DAYFORCE, DOVER, NPLAT). */
+export const V391_LINK_PASSES: readonly OwnLinkPass[] = [
+  { kind: 'smartrecruiters', mark: SMARTRECRUITERS_CLEAN_MARK, more: (deps, hosts) => reopenBotCheckNotes(deps, hosts) }, // v391 SR
+  { kind: 'dayforce', mark: 'v391:clean-links-dayforce' }, // v391 DAYFORCE
+  { kind: 'dover', mark: 'v391:clean-links-dover', more: (deps, hosts, cleaned) => followLinkHosts(deps, hosts, cleaned) }, // v391 DOVER
+  { kind: 'successfactors', mark: 'v391:clean-links-successfactors' }, // v391 NPLAT
+  { kind: 'ukgready', mark: 'v391:clean-links-ukgready' }, // v391 NPLAT
+];
+
+/** v391 SR: the `bot_check` notes on `hosts` re-opened, and a person's own job of each queued for one read. */
+async function reopenBotCheckNotes(deps: AppDeps, hosts: string): Promise<OwnPassMore> {
+  let reopened = 0;
+  let queued = 0;
+  for (let after = 0; ; ) {
+    const rows = await deps.db.all<{ job_id: number; url: string; owner: string | null }>(
+      `SELECT v.job_id, v.url, j.owner_user_id AS owner FROM job_verifications v JOIN jobs j ON j.id = v.job_id
+       WHERE v.reason = 'bot_check' AND v.job_id > ? AND v.host ~ CAST(? AS text) ORDER BY v.job_id LIMIT ?`,
+      [after, hosts, PASS_BATCH],
+    );
+    if (rows.length === 0) break;
+    after = Number(rows[rows.length - 1]!.job_id);
+    // The reads first (a pass cut short before its update queues them again: one open row per link and job), then the notes.
+    queued += await queueJobLinks(
+      deps,
+      rows.filter((row) => row.owner !== null).map((row) => ({ jobId: Number(row.job_id), url: row.url })),
+      'recheck',
+    );
+    reopened += (
+      await deps.db.run(
+        `UPDATE job_verifications SET reason = 'unavailable', checked_at = CAST(? AS timestamptz)
+         WHERE reason = 'bot_check' AND job_id = ANY(CAST(string_to_array(?, ',') AS bigint[]))`,
+        [deps.now().toISOString(), rows.map((row) => row.job_id).join(',')],
+      )
+    ).changes;
+  }
+  if (reopened > 0) deps.log.info(`[jobs] SmartRecruiters links: ${reopened} one-click notes re-opened, ${queued} queued to read again`);
+  return { changed: reopened, record: { reopened, queued } };
+}
+
+/** v391 DOVER: the rows on `hosts` whose kept host is not their link's (a Couldn't verify note's, an open queued read's): set to it. */
+async function followLinkHosts(deps: AppDeps, hosts: string, cleaned: number): Promise<OwnPassMore> {
+  const notes = await deps.db.run(
+    'UPDATE job_verifications SET host = tailorit_url_host(url) WHERE host ~ CAST(? AS text) AND tailorit_url_host(url) IS NOT NULL AND host <> tailorit_url_host(url)',
+    [hosts],
+  );
+  const queued = await deps.db.run(
+    `UPDATE job_link_queue SET host = tailorit_url_host(url)
+     WHERE state <> 'done' AND host ~ CAST(? AS text) AND tailorit_url_host(url) IS NOT NULL AND host <> tailorit_url_host(url)`,
+    [hosts],
+  );
+  if (cleaned > 0) deps.log.info(`[jobs] Dover links: ${cleaned} stored link(s) cleaned to their job's page on jobs.dover.com`);
+  return { changed: 0, record: { hostsMoved: notes.changes + queued.changes } };
+}
+
+/**
+ * v391 INT: one kind's stored links re-cleaned once under its own mark (V391_LINK_PASSES), then its pass's `more`: rows
+ * changed; nothing once marked, or on a new install. `mark` defaults to the kind's own on the list.
+ */
+export async function kindLinksPass(deps: AppDeps, kind: string, mark?: string): Promise<number> {
+  const pass = V391_LINK_PASSES.find((each) => each.kind === kind);
+  const key = mark ?? pass?.mark;
+  if (!key) throw new Error(`The ${kind} board has no clean-link pass of its own.`);
+  if (await deps.db.one('SELECT 1 FROM app_settings WHERE key = ?', [key])) return 0;
+  const board = boardDescriptorOf(kind);
+  if (!board?.hosts || !board.cleanLink || !(await hasStoredLinks(deps))) return 0;
+  const tally: Tally = { changed: 0, duplicates: {} };
+  await rewriteStoredLinks(deps, board.hosts, tally, `${board.label} links`);
+  const more = pass?.more ? await pass.more(deps, board.hosts, tally.changed) : { changed: 0, record: {} };
+  const at = deps.now().toISOString();
+  await writeMark(deps, key, { done: at, kinds: [kind], changed: tally.changed, duplicates: tally.duplicates, ...more.record }, at);
+  return tally.changed + more.changed;
+}
+
+/** v391 SR: SmartRecruiters' pass (its one-click notes re-opened too): kindLinksPass of its kind. */
+export const smartRecruitersLinksPass = (deps: AppDeps): Promise<number> => kindLinksPass(deps, 'smartrecruiters');
+/** v391 DOVER: Dover's pass (the hosts its notes and queued reads keep follow their links): kindLinksPass of its kind. */
+export const doverCleanLinksPass = (deps: AppDeps): Promise<number> => kindLinksPass(deps, 'dover');
+// end v391 INT
+
 /**
  * The daily step (see the top): rows changed; nothing once every cleaning platform is done (the v38 mark's platforms,
- * then v39 GH: Greenhouse's under its own mark).
+ * then v39 GH: Greenhouse's under its own mark; v391 INT: each V391_LINK_PASSES kind under its own).
  */
 export const boardLinksStep: DailyStep = {
   name: 'links-board-clean',
   async run(deps) {
-    const changed = await boardLinksPass(deps);
-    return changed + (await greenhouseEmbedsPass(deps)); // v39 GH (G2)
+    let changed = await boardLinksPass(deps);
+    changed += await greenhouseEmbedsPass(deps); // v39 GH (G2)
+    for (const pass of V391_LINK_PASSES) changed += await kindLinksPass(deps, pass.kind); // v391 INT: SR, DAYFORCE, DOVER, NPLAT
+    return changed;
   },
 };

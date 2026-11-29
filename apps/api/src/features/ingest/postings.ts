@@ -55,7 +55,8 @@ export function postingApiUrl(ref: PostingRef): string {
  */
 export async function fetchPosting(http: IngestHttp, ref: PostingRef, options: PostingReadOptions = {}): Promise<PostingAnswer> {
   const answer = await readsOf(ref).read!(http, ref, options);
-  if ('unreadable' in answer) throw new PostingUnreadableError(answer.unreadable, { noBoard: answer.noBoard === true }); // v39 FIX-P (D3, D4)
+  // v39 FIX-P (D3, D4): noBoard. v391 FIX-S (SP v391 FIXES-391 D4): the answer's words.
+  if ('unreadable' in answer) throw new PostingUnreadableError(answer.unreadable, { noBoard: answer.noBoard === true, ...(answer.words ? { words: answer.words } : {}) });
   if (answer.found && answer.company) return { ...answer, raw: withCompanyFacts(answer.raw, answer.company, options.config) };
   return answer;
 }

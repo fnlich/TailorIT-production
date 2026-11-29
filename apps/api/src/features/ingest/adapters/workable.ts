@@ -2,7 +2,7 @@ import type { EmploymentType } from '@tailorit/shared';
 import { workableAccount } from '@tailorit/shared/sourcing'; // v38 FRAME: the board registry's normaliser
 import { IngestHttpError, type IngestHttp } from '../http';
 import type { DbQueries } from '../../../core/db/types'; // v39 WORK
-import { IngestError, SourceNotFoundError, type AdapterContext, type FetchFailure, type ListingValidators, type RawPosting, type RawSalary } from '../types'; // v39 WORK: AdapterContext
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type AdapterContext, type FetchFailure, type ListingValidators, type RawPosting, type RawSalary } from '../types'; // v39 WORK: AdapterContext
 import { arrangementOf, configText, isRecord, nameFromSlug, num, periodOf, records, str, type Json } from './common';
 import { conditionalOf, defineAdapter, notModifiedResult } from './define';
 
@@ -332,7 +332,7 @@ export const workableAdapter = defineAdapter({
   },
   async fetch(source, ctx) {
     const account = workableAccount(configText(source.config, 'account', 'Workable account name'));
-    if (!account) throw new IngestError('This source has no Workable account name. Edit the source and add it.');
+    if (!account) throw new SourceNeedsSettingError('This source has no Workable account name. Edit the source and add it.');
     await learnWorkableUid(source, account, ctx); // v39 WORK (W2): once, when the source has no uid (a run's or a Test's)
     let validators: ListingValidators | null = null;
     const listing = await ctx.http.getJson(workableListUrl(account), {

@@ -3311,6 +3311,124 @@ export const CONSTANTS = {
     help: "The most open jobs one run of a Bullhorn portal reads (30 a request); a longer list is read in part and closes nothing.",
   },
   // end v39 BULL
+  // v391 AUTO (SP v391 PLAN X-h): the extension's automatic job adds (POST /api/autofill/jobs/report): the admin's off
+  // switch, and how many new postings one account's extension may have TailorIT read a day (over it, silently none).
+  EXT_AUTO_ADD_JOBS: {
+    kind: 'bool', default: true, adminEditable: true, public: false, group: 'jobs',
+    label: 'Add the jobs people open in the extension', // v391 FIX-U (ux-L4): names the browser extension
+    help: "On: a job posting someone opens in a browser with the extension, on a platform TailorIT reads, is read and added to the shared jobs.",
+  },
+  EXT_AUTO_ADD_PER_ACCOUNT_PER_DAY: {
+    kind: 'int', default: 100, adminEditable: true, public: false, group: 'jobs', min: 1, max: 10_000,
+    label: 'Automatic job adds per account per day',
+    help: "New postings one account's extension may have TailorIT read a day; the rest are skipped without a word.",
+  },
+  // end v391 AUTO
+  // v391 SR (SP v391 PLAN K-sr, K15): a SmartRecruiters run reads its company's list through the Posting API (100 jobs a
+  // page), at most this many listed jobs a run (past it the list is not whole: nothing closes by its absence), then each
+  // job's details (the list gives no text), one request each on SmartRecruiters' lane: new jobs first, then those not
+  // read for BOARD_PAGE_RECHECK_DAYS, at most this many a run; the rest wait.
+  SMARTRECRUITERS_LIST_MAX: {
+    kind: 'int', default: 2000, adminEditable: true, public: false, group: 'jobs', min: 25, max: 20_000,
+    label: 'SmartRecruiters jobs listed per run',
+    help: "The most jobs one run of a SmartRecruiters source reads from the company's list (100 a page); past it the list is not whole.",
+  },
+  SMARTRECRUITERS_READS_PER_RUN: {
+    kind: 'int', default: 100, adminEditable: true, public: false, group: 'jobs', min: 1, max: 2000,
+    label: 'SmartRecruiters jobs read per run',
+    help: "Jobs one run of a SmartRecruiters source reads in full through its job API (one request each, on its lane); the rest wait.",
+  },
+  // end v391 SR
+  // v391 DAYFORCE (SP v391 PLAN K-dayforce, K15): a Dayforce job site's run reads its job feed (every open job with its
+  // text and pay, one request and one redirect), then each new job's page for its places (the feed names none), at most
+  // this many a run (one request each, on Dayforce's lane); a new job past it is kept without places, read later.
+  DAYFORCE_READS_PER_RUN: {
+    kind: 'int', default: 50, adminEditable: true, public: false, group: 'jobs', min: 1, max: 1000,
+    label: 'Dayforce job pages read per run',
+    help: "New jobs' pages one run of a Dayforce source reads for their places (one request each, on Dayforce's lane); the rest wait.",
+  },
+  // end v391 DAYFORCE
+  // v391 DOVER (SP v391 PLAN K-dover, K15): a Dover run reads its company's list from Dover's job API (300 jobs a page),
+  // then each job's own record for its text (the list holds none): new jobs first, then those not read for
+  // BOARD_PAGE_RECHECK_DAYS, at most this many a run (one request each, on Dover's lane); the rest wait. A job the list
+  // leaves out is never closed for it.
+  DOVER_LIST_MAX: {
+    kind: 'int', default: 1200, adminEditable: true, public: false, group: 'jobs', min: 25, max: 20_000,
+    label: 'Dover jobs listed per run',
+    help: "The most jobs one run of a Dover source reads from the company's list (300 a page); past it the list is read in part.",
+  },
+  DOVER_READS_PER_RUN: {
+    kind: 'int', default: 100, adminEditable: true, public: false, group: 'jobs', min: 1, max: 2000,
+    label: 'Dover jobs read per run',
+    help: "Jobs one run of a Dover source reads in full from Dover's job API (one request each, on Dover's lane); the rest wait.",
+  },
+  // end v391 DOVER
+  // v391 NPLAT (SP v391 PLAN N-a, N-b): a SuccessFactors run reads its company's XML job list once (every job with its
+  // text, one answer of up to a few megabytes): at most this many jobs; past it the list is not whole and closes nothing.
+  SUCCESSFACTORS_LIST_MAX: {
+    kind: 'int', default: 2000, adminEditable: true, public: false, group: 'jobs', min: 25, max: 20_000,
+    label: 'SuccessFactors jobs listed per run',
+    help: "The most jobs one run of a SuccessFactors source keeps from the company's job list; past it the list is not whole.",
+  },
+  // A UKG Ready run reads its company's job list a page at a time (20 jobs a page, one request each), then each new job's
+  // details (one request each, on UKG Ready's lane): new jobs first, then those not read for LISTED_POSTINGS_RECHECK_DAYS.
+  UKGREADY_LIST_MAX: {
+    kind: 'int', default: 1000, adminEditable: true, public: false, group: 'jobs', min: 20, max: 10_000,
+    label: 'UKG Ready jobs listed per run',
+    help: "The most jobs one run of a UKG Ready source reads from the company's list (20 a page); past it the list is not whole.",
+  },
+  UKGREADY_READS_PER_RUN: {
+    kind: 'int', default: 100, adminEditable: true, public: false, group: 'jobs', min: 1, max: 2000,
+    label: 'UKG Ready jobs read per run',
+    help: "Jobs one run of a UKG Ready source reads in full (one request each, on UKG Ready's lane); the rest wait.",
+  },
+  // end v391 NPLAT
+  // v391 MORE-A (SP v391 PLAN M-e): an Eightfold run reads its careers site's job search (10 jobs a request) up to
+  // EIGHTFOLD_LIST_MAX jobs (a longer list is read in part and closes nothing by its absence), then each new job's page;
+  // a Taleo Business Edition run reads its list's pages up to TALEOBE_LIST_PAGES, then each new job's page. New jobs
+  // first, then those not read for BOARD_PAGE_RECHECK_DAYS, at most <KIND>_READS_PER_RUN a run (one request each, on the
+  // platform's lane); the rest wait. A HiBob run is one request (its list holds every job's text): no cap.
+  EIGHTFOLD_LIST_MAX: {
+    kind: 'int', default: 1000, adminEditable: true, public: false, group: 'jobs', min: 10, max: 10000,
+    label: 'Eightfold jobs listed per run',
+    help: "The most jobs one run of an Eightfold source lists (10 a request); a longer list is read in part and closes nothing.",
+  },
+  EIGHTFOLD_READS_PER_RUN: {
+    kind: 'int', default: 100, adminEditable: true, public: false, group: 'jobs', min: 1, max: 2000,
+    label: 'Eightfold job pages read per run',
+    help: "Job pages one run of an Eightfold source reads in full (one request each, on Eightfold's lane); the rest wait.",
+  },
+  TALEOBE_LIST_PAGES: {
+    kind: 'int', default: 20, adminEditable: true, public: false, group: 'jobs', min: 1, max: 200,
+    label: 'Taleo Business Edition list pages per run',
+    help: "Pages of a careers site's job list one Taleo Business Edition run reads; a longer list is read in part and closes nothing.",
+  },
+  TALEOBE_READS_PER_RUN: {
+    kind: 'int', default: 100, adminEditable: true, public: false, group: 'jobs', min: 1, max: 2000,
+    label: 'Taleo Business Edition job pages per run',
+    help: "Job pages one Taleo Business Edition run reads in full (one request each, on its lane); the rest wait.",
+  },
+  // end v391 MORE-A
+  // v391 MORE-B (SP v391 PLAN M-e, M-g "MORE-B"): a Jibe run reads its company's job list API, 50 jobs (with their text) a
+  // request, at most this many jobs a run (a longer list is read in part and closes nothing by its absence); an isolved
+  // Hire (ApplicantPro) or a Hireology run reads its list, then each job's own page for its text: new jobs first, then
+  // those not read for BOARD_PAGE_RECHECK_DAYS, at most this many a run (one request each, on the platform's lane).
+  JIBE_LIST_MAX: {
+    kind: 'int', default: 2000, adminEditable: true, public: false, group: 'jobs', min: 50, max: 10000,
+    label: 'Jibe jobs listed per run', // v391 FIX-U (ux-L4): a list cap, as the other *_LIST_MAX
+    help: "The most jobs one run of a Jibe source reads (50 a request, with their text); a longer list is read in part and closes nothing.",
+  },
+  ISOLVEDHIRE_READS_PER_RUN: {
+    kind: 'int', default: 100, adminEditable: true, public: false, group: 'jobs', min: 1, max: 2000,
+    label: 'isolved Hire job pages read per run',
+    help: "Job pages one run of an isolved Hire source reads in full (one request each, on its lane); the rest wait.",
+  },
+  HIREOLOGY_READS_PER_RUN: {
+    kind: 'int', default: 100, adminEditable: true, public: false, group: 'jobs', min: 1, max: 2000,
+    label: 'Hireology job pages read per run',
+    help: "Job pages one run of a Hireology source reads in full (one request each, on Hireology's lane); the rest wait.",
+  },
+  // end v391 MORE-B
 } as const satisfies Record<string, AnyConstantSpec>;
 
 export type Constants = typeof CONSTANTS;

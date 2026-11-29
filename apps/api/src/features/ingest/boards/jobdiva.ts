@@ -1,6 +1,6 @@
 import { JOBDIVA_BOARD } from '@tailorit/shared/sourcing';
 import { jobDivaAdapter } from '../adapters/not-read';
-import { NEVER_READ_BOARD_KINDS } from '../career/platforms'; // v38 FIX-C
+import { neverReadReasonOfBoard } from '../career/platforms'; // v391 ROBOTS (R-g): the descriptor's rule
 import { notReadPostings } from './not-read';
 import type { ApiBoardDescriptor } from './types';
 
@@ -21,5 +21,5 @@ export const JOBDIVA: ApiBoardDescriptor<'jobdiva'> = {
   board: JOBDIVA_BOARD,
   adapter: jobDivaAdapter,
   terms: { status: 'allowed_with_conditions', url: null, note: JOBDIVA_TERMS_NOTE },
-  posting: notReadPostings('jobdiva', NEVER_READ_BOARD_KINDS.jobdiva), // v38 FIX-C (D3): the one never-read rule
+  posting: notReadPostings('jobdiva', neverReadReasonOfBoard(JOBDIVA_BOARD)), // v38 FIX-C (D3): the one never-read rule; v391 ROBOTS (R-g): the descriptor's
 };

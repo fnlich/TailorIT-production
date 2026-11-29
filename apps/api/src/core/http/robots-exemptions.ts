@@ -8,6 +8,8 @@
 // product code but the ingest client's own robots.txt read and the USAJOBS adapter (both entries below), which a scan
 // test proves (apps/api/test/structure-robots-exemptions.test.ts).
 
+import { isPlatformApiRequest } from '@tailorit/shared/sourcing'; // v391 ROBOTS
+
 export interface RobotsExemption {
   /** A short name. */
   name: string;
@@ -65,3 +67,28 @@ export function robotsExemptionOf(address: string | URL): RobotsExemption | null
 
 /** Whether a read of this address may skip robots.txt (see the module's note). */
 export const isRobotsExempt = (address: string | URL): boolean => robotsExemptionOf(address) !== null;
+
+// v391 ROBOTS (SP v391 PLAN R0, R-a; the owner, 2026-11-27: "You don't need follow robots.txt for all ats platform. (I
+// think it will be applied for only myworkdayjobs)", refined: "api job description fetch, api job list fetch first, if
+// can't, refer with robots.txt"): the second named rule of "who skips robots.txt". A request to a job platform's job data
+// API (an endpoint a board kind's descriptor declares, `apiEndpoints`: its host, its path and, where given, a query
+// parameter; @tailorit/shared/sourcing isPlatformApiRequest, built from the board registry alone) is made without asking
+// robots.txt. Every other request asks it as before: a platform's own pages (a job page, a board, a sitemap, a page's
+// __NEXT_DATA__), Workday's hosts for every request (obeysRobots: never an API request's), a company's site, a career site,
+// a Bullhorn portal's page, Common Crawl, Wikidata, logos. The ingest client's robots hook asks this for every request
+// and every redirect hop (ingest/service.ts clientFor), so a hop from an API to a page asks that page's robots.txt. No
+// `robots: false` literal comes of it (the exemption list above keeps its two files: structure-robots-exemptions.test.ts).
+// Pacing, the bot user agent, opt-outs, the terms gate, never-read platforms and every hold on a 401, 403 or bot check
+// still apply.
+
+/** Whether a read of this address asks its host's robots.txt first: false for a job platform's API request (see above). */
+export function robotsAppliesTo(address: string | URL): boolean {
+  let url: URL;
+  try {
+    url = typeof address === 'string' ? new URL(address) : address;
+  } catch {
+    return true;
+  }
+  return !isPlatformApiRequest(url.hostname, url.pathname, url.search);
+}
+// end v391 ROBOTS

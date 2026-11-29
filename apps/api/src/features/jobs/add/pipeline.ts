@@ -116,6 +116,11 @@ export interface AddJobByLinkOutcome {
    * with no job and asks for the company (the same add with `company` saves it). Absent otherwise.
    */
   needsCompany?: true;
+  /**
+   * v391 FIX-S (SP v391 FIXES-391 D4): the platform's answer in words (a Dover link's job of another company's board):
+   * the answer's message (router.ts addJobResultOf). Absent otherwise.
+   */
+  words?: string;
 }
 
 /** How readLink reads. */
@@ -313,10 +318,13 @@ export async function addJobByLink(deps: AppDeps, input: AddJobByLinkInput): Pro
   const adder = { addedBy: input.actor?.id ?? userId, grantId: input.actor?.grantId ?? null };
   const noBoard = read.kind === 'unreadable' && read.noBoard === true; // v39 FIX-P (D4): "No such board" in Couldn't verify
   const note = (jobId: number) => noteUnverified(deps.db, { jobId, userId, url, origin: input.origin, reason, ...adder, noBoard }, nowIso(deps));
+  // v391 FIX-S (SP v391 FIXES-391 D4): the platform's answer in words, said to the person (a Dover link's job of another
+  // company's board).
+  const words = read.kind === 'unreadable' && read.words ? { words: read.words } : {};
   if (own !== null) {
     await note(own);
     await save(own);
-    return outcome('private_unverified', own, reason);
+    return { ...outcome('private_unverified', own, reason), ...words };
   }
   if (input.details && input.privateJob !== false) {
     const made = await storeOwnJobFromDetails(deps, userId, url, input.details);
@@ -325,9 +333,9 @@ export async function addJobByLink(deps: AppDeps, input: AddJobByLinkInput): Pro
     if (rate) await deps.db.tx((t) => fillPayFromRate(t, made.jobId, rate, nowIso(deps)), { label: 'add job: pay from rate' });
     await note(made.jobId);
     await save(made.jobId);
-    return outcome('private_unverified', made.jobId, reason, made.created);
+    return { ...outcome('private_unverified', made.jobId, reason, made.created), ...words };
   }
-  return outcome('private_unverified', null, reason, false, input.privateJob !== false);
+  return { ...outcome('private_unverified', null, reason, false, input.privateJob !== false), ...words };
 }
 
 /** v37 CLOSED (C7): the add paths of the extension (its add, From page, Applied): their closed links are its finds. */

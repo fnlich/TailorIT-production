@@ -4,6 +4,7 @@ import { boardLinksStep } from './clean-link-pass'; // v38 ATS-D
 import { legacyLinksStep } from './legacy'; // v31 LINK2
 import { linkQueuePruneStep, startLinkQueueWorker } from './queue';
 import { pageRecheckStep } from './recheck'; // v31 LINK2
+import { robotsNotesStep } from './robots-pass'; // v391 ROBOTS (R-i)
 import { ADMIN_IMPORTS_ACTING, ADMIN_JOB_LINKS_ACTING, JOB_LINKS_ACTING } from './acting'; // v33 SHARE-6; v35 IMPORT: imports
 import { createAdminImportsRouter } from './import-router'; // v35 IMPORT
 import { createAdminJobLinksRouter, createJobLinksRouter } from './router';
@@ -35,6 +36,7 @@ export const jobLinksFeature: Feature = {
   ],
   // v31 LINK2: the legacy jobs held and read once (legacy.ts), the weekly re-read of jobs read from their page (recheck.ts).
   // v38 ATS-D: the stored links of a platform that gained a clean link, re-cleaned once (clean-link-pass.ts).
-  daily: [canonicalLinksStep, boardLinksStep, legacyLinksStep, pageRecheckStep, linkQueuePruneStep],
+  // v391 ROBOTS (SP v391 PLAN R-i): the "Blocks robots" notes on job platforms re-opened and read again, once (robots-pass.ts).
+  daily: [canonicalLinksStep, boardLinksStep, robotsNotesStep /* v391 ROBOTS */, legacyLinksStep, pageRecheckStep, linkQueuePruneStep],
   worker: startLinkQueueWorker,
 };

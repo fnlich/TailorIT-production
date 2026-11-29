@@ -10,7 +10,7 @@ import { HostHeldError, IngestHttpError, type IngestHttp } from '../http'; // v3
 import { holdOf } from '../hosts'; // v37 INT-B
 import { assertRobotsAllow, hostRobots, RobotsRefusal } from '../robots';
 import { readSitemap } from '../sitemap';
-import { IngestError, SourceNotFoundError, type AdapterContext, type FetchFailure, type RawPosting, type SourceRecord } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type AdapterContext, type FetchFailure, type RawPosting, type SourceRecord } from '../types';
 import { nameFromSlug, str } from './common';
 import { defineAdapter } from './define';
 import { loadReadFailures, orderByFailures, saveReadFailures, type ReadFailures } from './read-failures'; // v37 FIX-37A
@@ -87,7 +87,7 @@ export interface IcimsSite {
 /** The site a source's config names; throws IngestError for one TailorIT does not read. */
 export function icimsSiteOf(config: Record<string, unknown>): IcimsSite {
   const board = icimsBoardOf(str(config.board) ?? '');
-  if (!board) throw new IngestError('This source has no iCIMS site (<company>.icims.com). Edit the source and add it.');
+  if (!board) throw new SourceNeedsSettingError('This source has no iCIMS site (<company>.icims.com). Edit the source and add it.');
   return { board, host: icimsHostOf(board), companyName: str(config.companyName) };
 }
 

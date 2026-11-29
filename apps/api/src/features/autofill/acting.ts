@@ -74,3 +74,8 @@ export const AUTOFILL_FORMS_ACTING: ActingSpec = 'never';
 
 /** closed-router.ts: POST /jobs/:jobId/closed (the extension's). */
 export const AUTOFILL_CLOSED_ACTING: ActingSpec = 'never';
+
+// v391 AUTO
+/** report-router.ts: POST /jobs/report (the extension's automatic job adds; its token alone). */
+export const AUTOFILL_REPORT_ACTING: ActingSpec = 'never';
+// end v391 AUTO

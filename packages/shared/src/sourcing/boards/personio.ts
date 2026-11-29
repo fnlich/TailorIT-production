@@ -56,6 +56,9 @@ export const PERSONIO_BOARD = defineBoard({
     label: 'Personio (all companies)',
     name: 'Personio',
   },
+  // v391 ROBOTS (SP v391 PLAN R0): a company's XML job feed (/xml); its job pages obey robots.txt.
+  apiEndpoints: [{ path: String.raw`^/xml$` }],
+  readsApiOnly: true, // its runs and its postings' reads ask these alone
   examples: [
     {
       link: 'https://acme-robotics.jobs.personio.de/job/1234567?language=en&utm_source=x',

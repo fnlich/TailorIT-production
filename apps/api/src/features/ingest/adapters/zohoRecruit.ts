@@ -9,7 +9,7 @@ import { withCompanyFacts } from '../boards/company';
 import type { CompanyFacts } from '../boards/types';
 import type { IngestHttp } from '../http';
 import { storedSourceJobId } from '../normalize';
-import { IngestError, SourceNotFoundError, type FetchFailure, type RawPosting } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type FetchFailure, type RawPosting } from '../types';
 import { isRecord, str, type Json } from './common';
 import { defineAdapter } from './define';
 import { runListedReads } from './listed-reads';
@@ -53,7 +53,7 @@ const ZOHO_OWN_HOST = /(?:^|\.)zoho(?:recruit)?\.(?:com|eu|in|com\.au)$/;
 /** A source's careers host, or the plain refusal for a config that names none. */
 export function zohoRecruitHostOfSource(config: Record<string, unknown>): string {
   const host = zohoRecruitHostOf(str(config.site) ?? '');
-  if (!host) throw new IngestError('This source names no Zoho Recruit careers site (<name>.zohorecruit.com). Edit the source and add it.');
+  if (!host) throw new SourceNeedsSettingError('This source names no Zoho Recruit careers site (<name>.zohorecruit.com). Edit the source and add it.');
   return host;
 }
 

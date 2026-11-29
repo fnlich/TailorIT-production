@@ -9,10 +9,15 @@ import { CAREERPLUG_BOARD } from './careerplug'; // v39 ATS
 import { CLEARCOMPANY_BOARD } from './clearcompany'; // v39 ATS
 import { DAYFORCE_BOARD } from './dayforce'; // v38 ATS-B
 import { DOVER_BOARD } from './dover'; // v39 ATS
+import { EIGHTFOLD_BOARD } from './eightfold'; // v391 MORE-A
 import { GEM_BOARD } from './gem'; // v38 ATS-A
 import { GREENHOUSE_BOARD } from './greenhouse';
+import { HIBOB_BOARD } from './hibob'; // v391 MORE-A
+import { HIREOLOGY_BOARD } from './hireology'; // v391 MORE-B
 import { ICIMS_BOARD } from './icims';
+import { ISOLVEDHIRE_BOARD } from './isolvedhire'; // v391 MORE-B
 import { JAZZHR_BOARD } from './jazzhr'; // v39 ATS
+import { JIBE_BOARD } from './jibe'; // v391 MORE-B
 import { JOBDIVA_BOARD } from './jobdiva'; // v38 ATS-D
 import { JOBVITE_BOARD } from './jobvite'; // v38 ATS-C
 import { JOIN_BOARD } from './join'; // v38 ATS-B
@@ -29,8 +34,9 @@ import { RIPPLING_BOARD } from './rippling'; // v38 ATS-A
 import { SMARTRECRUITERS_BOARD } from './smartrecruiters'; // v38 ATS-C
 import { SUCCESSFACTORS_BOARD } from './successfactors'; // v38 ATS-D
 import { TALEO_BOARD } from './taleo'; // v38 ATS-C
+import { TALEOBE_BOARD } from './taleobe'; // v391 MORE-A
 import { TEAMTAILOR_BOARD } from './teamtailor'; // v38 ATS-A
-import type { BoardDescriptor, BoardLane, BoardUrl } from './types';
+import type { BoardDescriptor, BoardLane, BoardNeverReadReason, BoardUrl } from './types'; // v391 ROBOTS: BoardNeverReadReason
 import { UKG_BOARD } from './ukg'; // v38 ATS-D
 import { UKGREADY_BOARD } from './ukgready'; // v39 ATS
 import { boardHostOf, boardSegmentsOf, boardUrlOf } from './url';
@@ -86,6 +92,12 @@ export const BOARD_DESCRIPTORS = [
   CLEARCOMPANY_BOARD, // v39 ATS
   UKGREADY_BOARD, // v39 ATS
   BULLHORN_BOARD, // v39 BULL
+  HIBOB_BOARD, // v391 MORE-A
+  EIGHTFOLD_BOARD, // v391 MORE-A
+  TALEOBE_BOARD, // v391 MORE-A
+  JIBE_BOARD, // v391 MORE-B
+  ISOLVEDHIRE_BOARD, // v391 MORE-B
+  HIREOLOGY_BOARD, // v391 MORE-B
 ] as const;
 
 /** A board kind (a source kind with a descriptor). */
@@ -208,16 +220,17 @@ export function boardOfAddress(address: string): { kind: BoardSourceKind; name: 
  * The platforms TailorIT recognises but never reads (the API's descriptors' `posting.unreadable`: SAP SuccessFactors'
  * robots.txt, Phenom's and JobDiva's bot checks): a job of theirs is its adder's for good (no Retry read), and no source
  * of theirs is ever listed. The API's conformance test (v38-fixapp-names) pins this list against its descriptors.
+ * v391 ROBOTS (SP v391 PLAN R-g): derived from the descriptors' `neverRead` (the one rule: a kind leaves it by its own
+ * descriptor), in the registry's order.
  */
-export const NEVER_READ_BOARD_KINDS: readonly BoardSourceKind[] = [
-  'successfactors',
-  'phenom',
-  'jobdiva',
-  // v39 ATS (SP v39 PLAN "P"): Dover's job data, ClearCompany's and entertimeonline's (UKG Ready) pages are robots-disallowed.
-  'dover',
-  'clearcompany',
-  'ukgready',
-];
+export const NEVER_READ_BOARD_KINDS: readonly BoardSourceKind[] = (BOARD_DESCRIPTORS as readonly BoardDescriptor[])
+  .filter((board) => board.neverRead !== undefined)
+  .map((board) => board.kind as BoardSourceKind);
+
+/** v391 ROBOTS (R-g): why a board kind is never read (its descriptor's `neverRead`), or null for a kind TailorIT reads. */
+export function neverReadReasonOf(kind: string): BoardNeverReadReason | null {
+  return boardDescriptorOf(kind)?.neverRead ?? null;
+}
 
 /** Whether a link is on a platform TailorIT never reads (NEVER_READ_BOARD_KINDS); false for anything else. */
 export function isNeverReadLink(address: string | null | undefined): boolean {
@@ -305,6 +318,123 @@ export const BOARD_LANES: readonly RegisteredBoardLane[] = (() => {
 /** The registrable domains of every board kind's hosts (a page there is no career site). */
 export const BOARD_DOMAINS: readonly string[] = [...new Set((BOARD_DESCRIPTORS as readonly BoardDescriptor[]).flatMap((board) => board.domains))];
 
+// v391 ROBOTS (SP v391 PLAN R0, R-a; the owner, 2026-11-27: "You don't need follow robots.txt for all ats platform. (I
+// think it will be applied for only myworkdayjobs)", refined: "api job description fetch, api job list fetch first, if
+// can't, refer with robots.txt") ------------------------------------------------------------------------ robots policy
+//
+// TailorIT asks no robots.txt before a request to a job platform's job data API: one of the API endpoints a board kind's
+// descriptor declares (`apiEndpoints`: its host, its path and, where given, a query parameter: Greenhouse's Job Board API,
+// Lever's postings API, a Personio XML feed, SmartRecruiters' Posting API, Dayforce's job feeds...). Every other request
+// asks it as before, on a platform's host too: a job page, a board's page, a sitemap, a page's __NEXT_DATA__ (robots.txt's
+// rules, its Crawl-delay and its Content-Signal apply), and a company's own site, a career site, a Bullhorn portal's page,
+// Common Crawl, Wikidata and logos. Workday's two kinds obey robots.txt for every request (`obeysRobots`): a host any of
+// their patterns names (myworkdayjobs.com, myworkdaysite.com, myworkday.com) is never an API request's, whatever else
+// claims it. The API asks this rule in ONE place (core/http/robots-exemptions.ts robotsAppliesTo, from the ingest client's
+// robots hook: every request and every redirect hop). Pacing (lanes), the bot user agent, opt-outs, the terms gate and
+// every refusal (a bot check, a login, a never-read platform) still apply.
+
+/** One job data API endpoint, as the registry declares it (isPlatformApiRequest). */
+export interface PlatformApiEndpoint {
+  /** The board kind that declares it. */
+  readonly kind: string;
+  /** Its portable host pattern, its portable path pattern, and its required query parameters (all of them; none: any query). */
+  readonly hosts: string;
+  readonly path: string;
+  readonly query: readonly string[]; // v391 FIX-S (D6): several, all required
+}
+
+/**
+ * Whether a board kind reads its API alone (`readsApiOnly`: its runs and its postings' reads), Workday's never: its
+ * sources' robots.txt verdict is `not_applicable`.
+ */
+export const isApiOnlyBoard = (board: Pick<BoardDescriptor, 'readsApiOnly' | 'obeysRobots'>): boolean => board.readsApiOnly === true && !board.obeysRobots;
+
+/**
+ * The board kinds that read their API alone (isApiOnlyBoard), in the registry's order: their sources' robots.txt verdict
+ * is `not_applicable` (the API's NO_ROBOTS_KINDS; migration 0077 wrote it on the rows of before). Every other kind reads
+ * pages too and its sources keep a verdict.
+ */
+export const API_ONLY_BOARD_KINDS: readonly BoardSourceKind[] = (BOARD_DESCRIPTORS as readonly BoardDescriptor[])
+  .filter(isApiOnlyBoard)
+  .map((board) => board.kind as BoardSourceKind);
+
+/** The API endpoints of `boards`, and the host patterns of the kinds that obey robots.txt. */
+function apiEndpointsOf(boards: readonly BoardDescriptor[]): { endpoints: PlatformApiEndpoint[]; obey: string[] } {
+  const endpoints: PlatformApiEndpoint[] = [];
+  const obey: string[] = [];
+  for (const board of boards) {
+    if (board.obeysRobots) {
+      obey.push(...[board.hosts, board.lane?.hosts].filter((hosts): hosts is string => typeof hosts === 'string'));
+      continue;
+    }
+    for (const api of board.apiEndpoints ?? []) endpoints.push({ kind: board.kind, hosts: api.hosts ?? board.hosts!, path: api.path, query: [...(api.query ?? [])] }); // v391 FIX-S (D6)
+  }
+  return { endpoints, obey };
+}
+
+const REGISTRY_ENDPOINTS = apiEndpointsOf(BOARD_DESCRIPTORS as readonly BoardDescriptor[]);
+
+/** The registry's job data API endpoints, in its order (the conformance test reads them; Workday has none). */
+export const PLATFORM_API_ENDPOINTS: readonly PlatformApiEndpoint[] = Object.freeze(REGISTRY_ENDPOINTS.endpoints.map((entry) => Object.freeze(entry)));
+
+/**
+ * Whether a query (`?a=1&b=2`, or without its `?`) carries the parameter `<name>=<value>`, its name and its value each as
+ * written or decoded. v391 FIX-S (D6; REVIEW391-beh L1): a name and a value decoded apart, so an encoded `=` (the
+ * parameter `resultType%3DXML`, a name with no value) is not `resultType=XML`.
+ */
+function queryCarries(search: string, parameter: string): boolean {
+  const decode = (text: string) => {
+    try {
+      return decodeURIComponent(text.replace(/\+/g, ' '));
+    } catch {
+      return text;
+    }
+  };
+  const at = parameter.indexOf('=');
+  const [name, value] = [parameter.slice(0, at), parameter.slice(at + 1)];
+  return search
+    .replace(/^\?/, '')
+    .split('&')
+    .some((pair) => {
+      const split = pair.indexOf('=');
+      if (split < 0) return false;
+      return decode(pair.slice(0, split)) === name && decode(pair.slice(split + 1)) === value;
+    });
+}
+
+/** The endpoints a host's requests may be (any case, a port or a trailing dot allowed): none for Workday's hosts. */
+function endpointsOfHost(host: string): PlatformApiEndpoint[] {
+  const name = host.trim().toLowerCase().replace(/:\d+$/, '').replace(/\.+$/, '');
+  if (!name) return [];
+  const { endpoints, obey } = TEST_BOARDS.length === 0 ? REGISTRY_ENDPOINTS : apiEndpointsOf(lookupBoards());
+  if (obey.some((pattern) => boardHostPattern(pattern).test(name))) return [];
+  return endpoints.filter((entry) => boardHostPattern(entry.hosts).test(name));
+}
+
+/**
+ * Whether a request (its host, its path as the URL writes it, its query) is one to a job platform's job data API (see
+ * above), and so made without asking its host's robots.txt. False for a page or a sitemap on a platform's host, for
+ * Workday's hosts, a company's or a career site's, and every request no endpoint names.
+ */
+export function isPlatformApiRequest(host: string, path: string, search = ''): boolean {
+  // v391 FIX-S (D6): every required parameter (SuccessFactors' list names two; a job page's form carries one at most).
+  return endpointsOfHost(host).some((entry) => boardHostPattern(entry.path).test(path) && entry.query.every((parameter) => queryCarries(search, parameter)));
+}
+
+/** The API endpoints on a host (Admin › Hosts says which of its requests ask no robots.txt); none for Workday's. */
+export const apiEndpointsOfHost = (host: string): readonly PlatformApiEndpoint[] => endpointsOfHost(host);
+
+/** Whether a lane (its crawl_hosts key, `workday.lane`) is of a platform that obeys robots.txt (Workday's). */
+export function laneObeysRobots(key: string): boolean {
+  return BOARD_LANES.find((lane) => lane.key === key)?.kinds.some((kind) => boardDescriptorOf(kind)?.obeysRobots === true) ?? false;
+}
+
+/** Whether a lane's platform has job data API endpoints (requested without robots.txt; its pages still ask it). */
+export function laneHasApiEndpoints(key: string): boolean {
+  return BOARD_LANES.find((lane) => lane.key === key)?.kinds.some((kind) => (boardDescriptorOf(kind)?.apiEndpoints?.length ?? 0) > 0) ?? false;
+}
+// end v391 ROBOTS
+
 export type { BoardUrl };
 export * from './types';
 export { BOARD_CONFIG_COMMON, defineBoard, isPortableHostPattern } from './define';
@@ -328,13 +458,23 @@ export { isWorkdayHost, WORKDAY_BOARD, WORKDAY_HOSTS, WORKDAY_LANE, workdayTenan
 export { WORKDAY_SITE_BOARD, workdaySiteConfig, workdaySiteName, workdaySiteOfAddress } from './workday-site';
 // v38 ATS-B: Oracle Recruiting Cloud, ADP Workforce Now, Zoho Recruit, Join.com, Recruiterflow, Dayforce.
 export { ADP_BOARD, ADP_DEFAULT_CC_ID, ADP_GUEST_PAGE, ADP_HOST, ADP_JOB_ID, adpBoardName, adpBoardOf, adpCenterOf, adpCenterOfConfig, adpPostingOf, adpPostingUrl, type AdpCenter } from './adp';
-export { DAYFORCE_BOARD, DAYFORCE_HOST, DAYFORCE_POSTING_ID, dayforcePostingOf, dayforcePostingUrl, type DayforcePosting } from './dayforce';
+export { DAYFORCE_BOARD, DAYFORCE_DEFAULT_LOCALE, DAYFORCE_HOST, DAYFORCE_POSTING_ID, dayforceBoardName, dayforceBoardOf, dayforcePostingOf, dayforcePostingUrl, dayforceSiteOf, dayforceSiteOfConfig, type DayforcePosting, type DayforceSite } from './dayforce'; // v391 DAYFORCE: the job site's helpers
 export { JOIN_BOARD, JOIN_HOST, joinCompanyOf, joinJobOf, joinJobUrl } from './join';
 export { isOracleHost, ORACLE_BOARD, ORACLE_HOSTS, ORACLE_POSTING_ID, oracleBoardOf, oraclePostingOf, oraclePostingUrl, oracleSiteOf, oracleSiteOfConfig, type OracleSite } from './oracle';
 export { RECRUITERFLOW_BOARD, RECRUITERFLOW_HOST, RECRUITERFLOW_JOB_ID, recruiterflowCompanyOf, recruiterflowJobOf, recruiterflowJobUrl } from './recruiterflow';
 export { isZohoRecruitHost, ZOHO_JOB_ID, ZOHO_RECRUIT_BOARD, ZOHO_RECRUIT_HOSTS, ZOHO_RECRUIT_PORTAL, zohoRecruitHostOf, zohoRecruitJobOf, zohoRecruitJobUrl } from './zoho-recruit';
 // v38 ATS-C
-export { SMARTRECRUITERS_BOARD, SMARTRECRUITERS_HOST, smartRecruitersCompany, smartRecruitersLinkOf, type SmartRecruitersLink } from './smartrecruiters';
+export {
+  SMARTRECRUITERS_API_HOST, // v391 SR
+  SMARTRECRUITERS_BOARD,
+  SMARTRECRUITERS_HOST,
+  SMARTRECRUITERS_POSTING_ID, // v391 SR
+  SMARTRECRUITERS_UUID, // v391 SR
+  smartRecruitersCompany,
+  smartRecruitersJobUrl, // v391 SR
+  smartRecruitersLinkOf,
+  type SmartRecruitersLink,
+} from './smartrecruiters';
 export { JOBVITE_BOARD, JOBVITE_HOST, jobviteCompany, jobviteLinkOf } from './jobvite';
 export { TALEO_BOARD, TALEO_HOSTS, taleoLinkOf, taleoTenant } from './taleo';
 export { AVATURE_BOARD, AVATURE_HOSTS, avatureHostOf, avatureLinkOf, avatureSite } from './avature';
@@ -342,7 +482,17 @@ export { PAYLOCITY_BOARD, PAYLOCITY_HOST, paylocityBoard, paylocityBoardUrl, pay
 export { PAYCOM_BOARD, PAYCOM_HOST, paycomClientKey, paycomJobUrl, paycomLinkOf } from './paycom';
 // v38 ATS-D
 export { UKG_BOARD, ukgPostingOf, ukgPostingUrl, ukgTenant } from './ukg';
-export { SUCCESSFACTORS_BOARD, successFactorsCompany, successFactorsPostingOf } from './successfactors';
+export {
+  isSuccessFactorsHost, // v391 NPLAT
+  SUCCESSFACTORS_BOARD,
+  successFactorsBoardOf, // v391 NPLAT
+  successFactorsCompany,
+  successFactorsJobUrl, // v391 NPLAT
+  successFactorsPostingOf,
+  successFactorsSiteOf, // v391 NPLAT
+  successFactorsSiteOfConfig, // v391 NPLAT
+  type SuccessFactorsSite, // v391 NPLAT
+} from './successfactors';
 export { PHENOM_BOARD, phenomPostingOf, phenomTenant } from './phenom';
 export { JOBDIVA_BOARD, jobDivaPortalKey, jobDivaPostingOf } from './jobdiva';
 // v39 WORK
@@ -360,8 +510,20 @@ export {
 export { CAREERPLUG_BOARD, careerplugCompany, careerplugCompanyOfTyped, careerplugJobUrl, careerplugPostingOf } from './careerplug';
 export { JAZZHR_BOARD, jazzhrBoardUrl, jazzhrCompany, jazzhrCompanyOfTyped, jazzhrJobUrl, jazzhrPostingOf } from './jazzhr';
 export { DOVER_BOARD, doverCompany, doverJobUrl, doverPostingOf } from './dover';
+export { DOVER_API_HOST, doverClientId } from './dover'; // v391 DOVER
+export { DOVER_CLIENT_ID_FROM, doverLearntWords, type DoverClientIdFrom } from './dover'; // v391 FIX-S (D4)
 export { CLEARCOMPANY_BOARD, clearCompanyJobUrl, clearCompanyName, clearCompanyPostingOf } from './clearcompany';
-export { UKGREADY_BOARD, ukgReadyCompany, ukgReadyJobUrl, ukgReadyPostingOf } from './ukgready';
+export {
+  isUkgReadyHost, // v391 NPLAT
+  UKGREADY_BOARD,
+  ukgReadyBoardOf, // v391 NPLAT
+  ukgReadyCompany,
+  ukgReadyJobUrl,
+  ukgReadyPostingOf,
+  ukgReadySiteOf, // v391 NPLAT
+  ukgReadySiteOfConfig, // v391 NPLAT
+  type UkgReadySite, // v391 NPLAT
+} from './ukgready';
 // v39 BULL
 export {
   BULLHORN_BOARD,
@@ -376,3 +538,24 @@ export {
   bullhornSiteOfTyped,
   type BullhornPortal,
 } from './bullhorn';
+// v391 MORE-A
+export { HIBOB_BOARD, HIBOB_HOSTS, hibobCompany, hibobCompanyOfTyped, hibobJobUrl, hibobPostingOf } from './hibob';
+export { EIGHTFOLD_BOARD, EIGHTFOLD_HOSTS, EIGHTFOLD_POSTING_ID, eightfoldCompany, eightfoldCompanyOfTyped, eightfoldJobUrl, eightfoldPostingOf } from './eightfold';
+export {
+  TALEOBE_BOARD,
+  TALEOBE_HOSTS,
+  TALEOBE_POSTING_ID,
+  taleobeBoardName,
+  taleobeBoardOf,
+  taleobeJobUrl,
+  taleobeListUrl,
+  taleobePostingOf,
+  taleobeSiteOfBoard,
+  type TaleobeSite,
+} from './taleobe';
+// end v391 MORE-A
+// v391 MORE-B
+export { JIBE_BOARD, jibeCompany, jibeCompanyOfTyped, jibeJobUrl, jibePostingOf } from './jibe';
+export { ISOLVEDHIRE_BOARD, isolvedHireBoardUrl, isolvedHireJobUrl, isolvedHirePostingOf, isolvedHireSite, isolvedHireSiteOfTyped } from './isolvedhire';
+export { HIREOLOGY_BOARD, HIREOLOGY_HOST, hireologyBoardUrl, hireologyCompany, hireologyCompanyOfTyped, hireologyJobUrl, hireologyPostingOf } from './hireology';
+// end v391 MORE-B

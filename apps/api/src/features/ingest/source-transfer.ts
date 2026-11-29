@@ -319,6 +319,7 @@ function boardOf(kind: SourceKind, given: Record<string, unknown>): { config: Re
       throw new EntryProblem((error as Error).message);
     }
     // v38 FIX-C (SP v38 FIXES-38 D3): a host TailorIT never reads (SuccessFactors, Phenom, JobDiva) is no career site.
+    // v391 ROBOTS (SP v391 PLAN R-h): nor any other board kind's host (careerSiteRefusalOfHost).
     const neverRead = careerSiteRefusalOfHost(checked.host);
     if (neverRead) throw new EntryProblem(neverRead);
     const stored = {

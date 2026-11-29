@@ -94,13 +94,30 @@ export function runTriggerLabel(run: { trigger: JobSourceRunTrigger; sourceKindL
  * v30 FIX-WEB (REV-UX UX-11): a failed run's error code in words ("Board not found", "HTTP 429"), the code itself in its
  * hover text (the word an admin filters on).
  */
-export function RunErrorLine({ code }: { code: string | null }) {
+export function RunErrorLine({ code, error }: { code: string | null; error?: string | null }) {
   if (!code) return null;
+  const words = runSettingWords(code, error); // v391 FIX-U (ux-L8)
   return (
-    <span className="text-[13px] text-muted-foreground" title={code} data-run-error={code}>
-      {runErrorLabel(code)}
-    </span>
+    <>
+      <span className="text-[13px] text-muted-foreground" title={code} data-run-error={code}>
+        {runErrorLabel(code)}
+      </span>
+      {words && (
+        <span className="line-clamp-4 text-[13px] leading-5 text-foreground" title={words} data-run-error-words="">
+          {words}
+        </span>
+      )}
+    </>
   );
+}
+
+/**
+ * v391 FIX-U (SP v391 FIXES-391 D9, ux-L8): the words of a run refused until its source has a setting (`needs_setting`:
+ * "Edit the source and type its Company name", a Dayforce site, a Dover id), shown where the run's status is (Admin ›
+ * Runs, the source's sheet): they say what to do. Null for any other code (its label says it; the log has the rest).
+ */
+export function runSettingWords(code: string | null | undefined, error: string | null | undefined): string | null {
+  return code === 'needs_setting' && error?.trim() ? error.trim() : null;
 }
 
 /** v35 OPSWEB (PLAN H6, the owner's "No runs now"): Runs with no run at all, and with filters that match none. */

@@ -11,7 +11,7 @@ import { HostHeldError, IngestHttpError, type IngestHttp } from '../http';
 import { holdOf } from '../hosts';
 import { RobotsRefusal } from '../robots';
 import { parseXml, xmlChild, xmlChildren, xmlText } from '../sitemap';
-import { IngestError, SourceNotFoundError, type AdapterContext, type FetchFailure, type RawPosting, type SourceRecord } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type AdapterContext, type FetchFailure, type RawPosting, type SourceRecord } from '../types';
 import { arrangementOf, isRecord, nameFromSlug, records, str, type Json } from './common';
 import { defineAdapter } from './define';
 
@@ -60,7 +60,7 @@ const JOB_NUMBER = /\/jobs\/(\d{1,12})(?:-[^/?#]*)?\/?(?:[?#]|$)/;
 export function teamtailorSiteOf(config: Record<string, unknown>): { company: string; host: string } {
   const company = teamtailorCompany(str(config.company) ?? '');
   const host = company ? TEAMTAILOR_BOARD.hostOf({ company }) : null;
-  if (!host) throw new IngestError('This source has no Teamtailor company name ({company}.teamtailor.com). Edit the source and add it.');
+  if (!host) throw new SourceNeedsSettingError('This source has no Teamtailor company name ({company}.teamtailor.com). Edit the source and add it.');
   return { company, host };
 }
 

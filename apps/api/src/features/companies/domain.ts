@@ -59,8 +59,11 @@ const NOT_A_COMPANY_DOMAIN = new Set([
   'paycom.com', 'ukg.com', 'jobdiva.com', 'eightfold.ai', 'gem.com', 'dover.com', 'wellfound.com',
   // v39 ATS: UKG Ready's shared hosts (secure<n>.entertimeonline.com, secure<n>.saashr.com: every employer at once).
   'entertimeonline.com', 'saashr.com',
+  'sapsf.com', // v391 NPLAT: SAP SuccessFactors' data centres' hosts (career<n>.sapsf.com: every employer at once)
   // v39 BULL (INT): Bullhorn's REST hosts (public-rest<N>.bullhornstaffing.com: every staffing company at once).
   'bullhornstaffing.com',
+  // v391 MORE-B: Jibe's, isolved Hire's (ApplicantPro's) and Hireology's hosts (every employer at once).
+  'jibeapply.com', 'isolvedhire.com', 'applicantpro.com', 'hireology.com',
   // Job boards and aggregators.
   'linkedin.com', 'lnkd.in', 'indeed.com', 'glassdoor.com', 'ziprecruiter.com', 'monster.com', 'dice.com',
   'simplyhired.com', 'careerbuilder.com', 'usajobs.gov', 'himalayas.app', 'jobicy.com', 'remoteok.com',

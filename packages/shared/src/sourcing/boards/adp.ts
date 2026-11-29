@@ -138,6 +138,9 @@ export const ADP_BOARD = defineBoard({
     const center = adpCenterOfConfig(config);
     return center ? `Client ${center.cid}${center.ccId ? `, career center ${center.ccId}` : ''}` : configWords(config, 'tenant') || null;
   },
+  // v391 ROBOTS (SP v391 PLAN R0): ADP's job requisitions API (a career center's list, one requisition).
+  apiEndpoints: [{ path: String.raw`^/mascsr/default/careercenter/public/events/staffing/v1/job-requisitions(?:/[^/]+)?$` }],
+  readsApiOnly: true, // its runs and its postings' reads ask these alone
   examples: [
     {
       link: 'https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid=0b5e8a4c-1d2f-4e3a-9b7c-6d5e4f3a2b1c&jobId=480112&ccId=19000101_000001&jr_id=6b0400000000000000000001&lang=en_US',

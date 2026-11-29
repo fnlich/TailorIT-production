@@ -4,7 +4,7 @@ import { constantsOf } from '../../../core/constants/index';
 import { assertNewReadAllowed, type NewReadKind } from '../../../core/http/identity';
 import { withCompanyFacts } from '../boards/company';
 import type { IngestHttp } from '../http';
-import { IngestError, PostingUnreadableError, SourceNotFoundError, type FetchFailure, type RawPosting } from '../types';
+import { IngestError, SourceNeedsSettingError, PostingUnreadableError, SourceNotFoundError, type FetchFailure, type RawPosting } from '../types';
 import { arrangementOf, isRecord, num, records, str, type Json } from './common'; // v38 FIX-APP: no nameFromSlug (D1)
 import { defineAdapter } from './define';
 import { runListedReads } from './listed-reads';
@@ -43,7 +43,7 @@ const RESOURCES = '/hcmRestApi/resources/latest';
 /** A source's career site, or the plain refusal for a config that names none. */
 export function oracleSiteOfSource(config: Record<string, unknown>): OracleSite {
   const site = oracleSiteOfConfig(config);
-  if (!site) throw new IngestError('This source names no Oracle career site (its host and site, such as acme.fa.us2.oraclecloud.com/CX_1). Edit the source and add them.');
+  if (!site) throw new SourceNeedsSettingError('This source names no Oracle career site (its host and site, such as acme.fa.us2.oraclecloud.com/CX_1). Edit the source and add them.');
   return site;
 }
 
@@ -260,7 +260,7 @@ export const oracleAdapter = defineAdapter({
     const list = await readOracleList(ctx.http, site, { max: runs ? constants.get('ORACLE_LIST_MAX') : ORACLE_LIST_PAGE_SIZE, signal: ctx.signal });
     // v38 FIX-APP (D1): never a name made up from the host; a listing-only read (a discovery check) stores nothing.
     const companyName = str(source.config.companyName) ?? list.company ?? (ctx.listingOnly ? '' : null);
-    if (companyName === null) throw new IngestError(ORACLE_NEEDS_COMPANY);
+    if (companyName === null) throw new SourceNeedsSettingError(ORACLE_NEEDS_COMPANY);
     const failures: FetchFailure[] = [];
     const listed = new Map<string, RawPosting>();
     for (const row of list.rows) {

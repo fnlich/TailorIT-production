@@ -52,7 +52,8 @@ export const REFUSED_SERVICES: readonly RefusedService[] = [
     domains: ['serpapi.com'],
     reason: "Google's terms forbid automated search; the postings belong to the boards it shows",
   },
-  { name: 'the SmartRecruiters Posting API', exact: ['api.smartrecruiters.com'], reason: 'robots.txt allows LinkedInBot alone' },
+  // v391 ROBOTS (SP v391 PLAN R-f): the SmartRecruiters Posting API (api.smartrecruiters.com) left this list: it was here
+  // for its robots.txt alone, which TailorIT no longer applies to a job platform's data (the owner, 2026-11-27).
   { name: 'the Bundesagentur für Arbeit', domains: ['arbeitsagentur.de'], reason: 'its terms forbid robots and data collection' },
   {
     name: 'a public employment service that allows no reuse',

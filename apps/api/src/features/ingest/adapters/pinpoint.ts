@@ -5,7 +5,7 @@ import { runFeedCache, type FeedCache } from '../boards/feed-cache';
 import type { CompanyFacts } from '../boards/types';
 import type { IngestHttp } from '../http';
 import { parseXml, xmlChild, xmlChildren, xmlText } from '../sitemap';
-import { IngestError, SourceNotFoundError, type FetchFailure, type RawPosting, type RawSalary } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type FetchFailure, type RawPosting, type RawSalary } from '../types';
 import { arrangementOf, isRecord, nameFromSlug, num, periodOf, records, str, type Json } from './common';
 import { defineAdapter } from './define';
 
@@ -36,7 +36,7 @@ const POSTING_UUID = /\/postings\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 export function pinpointSiteOf(config: Record<string, unknown>): { company: string; host: string } {
   const company = pinpointCompany(str(config.company) ?? '');
   const host = company ? PINPOINT_BOARD.hostOf({ company }) : null;
-  if (!host) throw new IngestError('This source has no Pinpoint company name ({company}.pinpointhq.com). Edit the source and add it.');
+  if (!host) throw new SourceNeedsSettingError('This source has no Pinpoint company name ({company}.pinpointhq.com). Edit the source and add it.');
   return { company, host };
 }
 

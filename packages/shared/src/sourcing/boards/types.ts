@@ -75,6 +75,43 @@ export interface BoardLane {
   readonly hosts?: string;
 }
 
+// v391 ROBOTS (SP v391 PLAN R0, R-a, R-g): the robots policy's and the never-read rule's descriptor fields.
+/**
+ * v391 ROBOTS (SP v391 PLAN R0; the owner, 2026-11-27: "api job description fetch, api job list fetch first, if can't,
+ * refer with robots.txt"): one of a platform's job data API endpoints (JSON, XML or RSS: a posting's, a list's, a feed),
+ * which TailorIT requests without asking robots.txt (./index.ts isPlatformApiRequest). A request is one when its host,
+ * its path and (where given) one of its query's parameters match; its pages (a job page, a board's page, a sitemap, a
+ * page's __NEXT_DATA__) are none and keep obeying robots.txt. Each as narrow as the platform's real API.
+ */
+export interface BoardApiEndpoint {
+  /**
+   * Its hosts: a portable pattern (BoardDescriptor.hosts' rules), anchored at both ends: `^boards-api\.greenhouse\.io$`;
+   * absent: the kind's own `hosts` (a Personio company's XML feed on its own host).
+   */
+  readonly hosts?: string;
+  /**
+   * Its paths: a portable pattern anchored at the path's start, its first segment written out (never `^/.*`): a prefix
+   * `^/v1/boards/`, or a whole path `^/api/[^/]+/V1/JobFeeds$`.
+   */
+  readonly path: string;
+  /**
+   * The query parameters the request must carry, each `<name>=<value>` as written, ALL of them (an API sharing its path
+   * with a page: SuccessFactors' `/career` with `resultType=XML` and `career_ns=job_listing_summary`, never a job page's
+   * form that carries one of them); absent: any query. v391 FIX-S (SP v391 FIXES-391 D6; REVIEW391-beh L1): several, all
+   * required (one parameter alone left a job page's form exempt).
+   */
+  readonly query?: readonly string[];
+}
+
+/**
+ * v391 ROBOTS (SP v391 PLAN R-g): why TailorIT never reads a platform (BoardDescriptor.neverRead): `robots` (its
+ * robots.txt asks every robot not to read its job data: kept until its own reader lands), `bot_check` (a bot check
+ * guards every page), `needs_login` (its job site needs the employer's own login). Each is a JobVerifyReason (a link's
+ * can't-read answer); a new one needs its words where the API says why (career/platforms.ts NEVER_READ_WHY).
+ */
+export type BoardNeverReadReason = 'robots' | 'bot_check' | 'needs_login';
+// end v391 ROBOTS
+
 /**
  * Admin › Sources › Add source's one field for a board kind added by its name or any address of it (the generic form:
  * BambooHR's company, iCIMS's site and every v3.8 platform). The API reads the board from what was typed (the
@@ -178,6 +215,12 @@ export interface BoardDescriptor<K extends string = string> {
    */
   readonly parseLink?: (url: BoardUrl) => BoardLinkParts | null;
   /**
+   * v391 SR (SP v391 PLAN K-sr, K9): its `parseLink` is asked BEFORE parseAtsUrl on its hosts, and a link it reads is read
+   * so (a form the hash-pinned parseAtsUrl misreads: SmartRecruiters' /<Company>/<uuid> whose uuid's first group is all
+   * digits, read there as that number). A link it does not read goes to parseAtsUrl as before. Needs `parseLink`.
+   */
+  readonly parseLinkFirst?: true;
+  /**
    * v39 BULL: a kind whose links live on ANY host (a company's own site), recognised by their path: the path text every
    * such link holds, in lower case (Bullhorn's career portal, `/wp-content/plugins/bullhorn-oscp`). Its `parseLink` and
    * `cleanLink` then read a link of any host whose path holds it (./index.ts boardDescriptorOfPath); its `hosts` stay
@@ -204,6 +247,29 @@ export interface BoardDescriptor<K extends string = string> {
   /** Its lane (SP v38 PLAN A4): every platform that answers all its employers from one limit has one. */
   readonly lane?: BoardLane;
   /**
+   * v391 ROBOTS (SP v391 PLAN R0): its job data API endpoints (BoardApiEndpoint), requested without robots.txt (the
+   * robots policy: ./index.ts isPlatformApiRequest). Absent: none (its pages obey robots.txt).
+   */
+  readonly apiEndpoints?: readonly BoardApiEndpoint[];
+  /**
+   * v391 ROBOTS (SP v391 PLAN R0, R-e, R-i): its runs and its postings' reads request its apiEndpoints alone (no page,
+   * no sitemap): its sources' robots.txt verdict is `not_applicable`, and a link of it TailorIT could not read for
+   * robots.txt is read again once (jobs/add/robots-pass.ts). Absent: it reads pages too (its sources keep a verdict).
+   */
+  readonly readsApiOnly?: true;
+  /**
+   * v391 ROBOTS (SP v391 PLAN R0; the owner, 2026-11-27): its hosts obey robots.txt for every request (Workday's two
+   * kinds): no API endpoint of theirs, and a host any of their patterns names is never an API request's (whatever else
+   * claims it).
+   */
+  readonly obeysRobots?: true;
+  /**
+   * v391 ROBOTS (SP v391 PLAN R-g): TailorIT never sends this platform a request, and why (BoardNeverReadReason): the one
+   * never-read rule (./index.ts NEVER_READ_BOARD_KINDS; the API's career/platforms.ts derives its map from it). A kind
+   * leaves it by its own descriptor alone. Absent: read.
+   */
+  readonly neverRead?: BoardNeverReadReason;
+  /**
    * A career site an admin turned on, on the board's own host, is the board's source (one source per host: migration
    * 0063 left iCIMS's as they were).
    */
@@ -212,6 +278,12 @@ export interface BoardDescriptor<K extends string = string> {
   readonly addSource?: BoardAddSource;
   /** What a source of the kind reads, in a few words (Admin › Sources); null when its config says nothing more. */
   readonly detail?: (config: Record<string, unknown>) => string | null;
+  /**
+   * v391 FIX-S (SP v391 FIXES-391 D4): what a source learnt by itself and how, for an admin to check before turning it
+   * on (Dover's: 'Dover id learnt from a person's link, for "Acme Robotics"'); null when it learnt nothing yet. Admin ›
+   * Sources shows it beside "Waiting for an admin" (AdminSourceRow `learnt`) and in the source's details.
+   */
+  readonly learntWords?: (config: Record<string, unknown>) => string | null;
   /**
    * v38 FIX-APP (REVIEW38-ux L12): a kind whose board is an id (ADP's client id, Paycom's client key): a new source is
    * named by its company when one is known, else by these words ("ADP career center 0b5e8a4c"); the id stays its board

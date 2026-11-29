@@ -178,7 +178,10 @@ function reasonOf(error: unknown, signal: AbortSignal): JobVerifyReason {
  */
 export function boardLinkFailure(error: unknown, signal: AbortSignal, kind: BoardLink['kind']): LinkRead {
   // v38 FRAME (A3): the platform's own word (a readPosting's signal): try later or can't read, with its reason.
-  if (error instanceof PostingUnreadableError) return { kind: 'unreadable', reason: error.reason, ...(error.noBoard ? { noBoard: true as const } : {}) }; // v39 FIX-P (D3, D4)
+  // v39 FIX-P (D3, D4): noBoard. v391 FIX-S (SP v391 FIXES-391 D4): the platform's answer in words.
+  if (error instanceof PostingUnreadableError) {
+    return { kind: 'unreadable', reason: error.reason, ...(error.noBoard ? { noBoard: true as const } : {}), ...(error.words ? { words: error.words } : {}) };
+  }
   const pause = pauseOf(error, SOURCE_KIND_LABEL[kind]);
   if (pause) return { kind: 'unreadable', reason: 'unavailable', pause };
   if (error instanceof IngestHttpError && (error.status === 404 || error.status === 410)) return { kind: 'closed' };
@@ -220,16 +223,30 @@ export function knownAccountOf(db: DbQueries): NonNullable<PostingReadOptions['k
   };
 }
 
-/** Keeps settings a read named on its board's source, each where the source has none (its config's string keys). */
+/**
+ * Keeps settings a read named on its board's source where the source has none (its config's string keys). v391 FIX-S
+ * (SP v391 FIXES-391 D4): written together, keyed by the first (the learnt setting: a Workable uid, a Dover company's
+ * id); the rest describe it (the company name its record gave, how it was learnt) and are never written without it, so a
+ * source that knows its id keeps what it learnt it with.
+ */
 async function keepSourceConfig(t: DbQueries, sourceId: number, values: Record<string, unknown>, now: string): Promise<void> {
-  for (const [key, value] of Object.entries(values)) {
-    if (typeof value !== 'string' || !/^[a-zA-Z]{1,40}$/.test(key)) continue;
-    await t.run(
-      `UPDATE job_sources SET config = jsonb_set(config, ARRAY[CAST(? AS text)], to_jsonb(CAST(? AS text))), updated_at = CAST(? AS timestamptz)
-       WHERE id = ? AND COALESCE(config->>CAST(? AS text), '') = ''`,
-      [key, value, now, sourceId, key],
-    );
-  }
+  const kept = Object.entries(values).filter(([key, value]) => typeof value === 'string' && value !== '' && /^[a-zA-Z]{1,40}$/.test(key));
+  const first = kept[0]?.[0];
+  if (!first) return;
+  await t.run(
+    `UPDATE job_sources SET config = config || CAST(? AS jsonb), updated_at = CAST(? AS timestamptz)
+     WHERE id = ? AND COALESCE(config->>CAST(? AS text), '') = ''`,
+    [JSON.stringify(Object.fromEntries(kept)), now, sourceId, first],
+  );
+}
+
+/**
+ * v391 FIX-S (SP v391 FIXES-391 D4): how a link's read taught its source (a learnt setting's `learntFromKey` value): an
+ * import's link (`import`, or an admin import of a board it remembers: null), the extension's add, else a person's link.
+ */
+function learntFromOf(via: LinkFoundVia | null): 'link' | 'extension' | 'import' {
+  if (via === null || via === 'import') return 'import';
+  return via === 'extension' ? 'extension' : 'link';
 }
 
 // end v39 WORK
@@ -395,8 +412,12 @@ export async function readBoardLinkToSharedJob(deps: AppDeps, url: string, optio
       if (names && usedName && !str(source.config.companyName)) await keepCompanyName(t, source.id, usedName);
       // v39 WORK (SP v39 PLAN W3): the settings the read names for its board's source (a job search company's uid), and a
       // source a link made is found by this link (never one already on). v39 FIX-W (D1): of every kind.
-      if (answer.sourceConfig && source.kind === keptUnder.kind) await keepSourceConfig(t, source.id, answer.sourceConfig, now);
       const via = boardLinkFoundVia(url, options, keptUnder); // v39 FIX-W (D1)
+      // v391 FIX-S (D4): with how it was learnt, where its kind records it (Dover's clientIdFrom).
+      const learntKey = apiBoardOf(source.kind)?.learntFromKey;
+      if (answer.sourceConfig && source.kind === keptUnder.kind) {
+        await keepSourceConfig(t, source.id, learntKey ? { ...answer.sourceConfig, [learntKey]: learntFromOf(via) } : answer.sourceConfig, now);
+      }
       if (via) await markFoundByLink(t, source, via, now, options.importRead?.runId ?? null);
       // v37 FIX-37A (F10): kept under an iCIMS host's career site, the posting is that site's page, by its own key.
       const careerKey = source.kind === 'career_site' ? careerPostingIdOf(posting.url) : null; // v38 FIX-APP: `posting`

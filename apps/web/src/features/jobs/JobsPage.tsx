@@ -66,6 +66,10 @@ function JobsPageContent() {
   const { t, get } = usePublicConstants();
   const { query, jobId, setQuery, updateQuery, selectJob, openJob, closeJob, currentJobId } = useJobsUrl();
   const split = useSplitLayout();
+  // v391 FIX-U (SP v391 FIXES-391 D9): while Add job's dialog is open the job sheet stays shut, so a window narrowed
+  // past the split (the pane becomes the sheet, a modal mounted after the dialog) never draws the job over the dialog;
+  // the job opens once the dialog closes.
+  const [adding, setAdding] = useState(false);
   const list = useJobsList(query);
   const { toggle } = useSaveToggle();
   // v33 FIX-1 (PLAN-sharing §9: write controls hidden or off without the Change box): on a profile shared without the
@@ -363,7 +367,7 @@ function JobsPageContent() {
         title="Jobs"
         // v32 JOBS2 (E5): one short sentence; the kit's PageHeader draws it as the title's "?" (COPY).
         description={t('MSG_JOBS_INTRO')}
-        actions={trackerEdit ? <AddJobButton onOpenJob={(id) => open(id)} /> : undefined}
+        actions={trackerEdit ? <AddJobButton onOpenJob={(id) => open(id)} onOpenChange={setAdding} /> : undefined}
         className="mb-4"
       />
       <JobsToolbar
@@ -475,7 +479,7 @@ function JobsPageContent() {
       {saveTo.element}
       {split === false && (
         <JobDrawer
-          jobId={jobId}
+          jobId={adding ? null : jobId} // v391 FIX-U: shut while Add job's dialog is open
           onClose={closeJob}
           nav={nav}
           // Back to the job's row (the next one after a hide); for a job the list does not show (opened from a link or

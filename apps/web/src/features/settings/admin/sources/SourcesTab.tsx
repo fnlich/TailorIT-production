@@ -116,13 +116,24 @@ export function WaitingBadge({ waiting, name }: { waiting: AdminSourceRow['waiti
 
 /**
  * v36 SOURCES (SP v36 PLAN S8): a source discovery or an import found that no admin turned on yet: "Waiting for an
- * admin", its "?" saying what ends it.
+ * admin", its "?" saying what ends it. v391 FIX-S (SP v391 FIXES-391 D4): with what the source learnt by itself and how
+ * under it (a Dover company's id: 'Dover id learnt from a person's link, for "Acme Robotics"'), for the admin to check
+ * before turning it on.
  */
-export function WaitingForAdminBadge({ name }: { name: string }) {
-  return (
+export function WaitingForAdminBadge({ name, learnt }: { name: string; learnt?: string | null }) {
+  const badge = (
     <span className="flex items-center gap-1" data-source-waiting-admin="">
       <Badge tone="sky">Waiting for an admin</Badge>
       <HelpTip label={`Waiting for an admin: ${name}`}>{WAITING_FOR_ADMIN_TIP}</HelpTip>
+    </span>
+  );
+  if (!learnt) return badge;
+  return (
+    <span className="flex flex-col items-start gap-1">
+      {badge}
+      <span className="text-[13px] leading-5 break-words text-muted-foreground" data-source-learnt="">
+        {learnt}
+      </span>
     </span>
   );
 }
@@ -482,7 +493,8 @@ export function SourcesTab({ onShowRuns }: { onShowRuns: (sourceId: number) => v
           {/* v35 OPSWEB (PLAN H7): switched on, but it cannot run now: why, in its "?". */}
           {source.enabled && <WaitingBadge waiting={source.waiting} name={source.name} />}
           {/* v36 SOURCES (PLAN S8): found, never turned on. */}
-          {source.waitingForAdmin && <WaitingForAdminBadge name={source.name} />}
+          {/* v391 FIX-S (D4): with what it learnt by itself and how (a Dover company's id), to check before turning it on. */}
+          {source.waitingForAdmin && <WaitingForAdminBadge name={source.name} learnt={source.learnt} />}
           {failureText(source) && <span className="text-[13px] text-danger">{failureText(source)}</span>}
         </div>
       ),

@@ -87,6 +87,9 @@ export const BREEZY_BOARD = defineBoard({
     boardOfInput: breezyCompanyOfTyped,
   },
   detail: (config) => (configWords(config, 'company') ? `Company ${configWords(config, 'company')} (${configWords(config, 'company')}.breezy.hr)` : null),
+  // v391 ROBOTS (SP v391 PLAN R0): a company's JSON job feed (/json); its job pages obey robots.txt.
+  apiEndpoints: [{ path: String.raw`^/json$` }],
+  readsApiOnly: true, // its runs and its postings' reads ask these alone
   examples: [
     {
       link: 'https://acme-robotics.breezy.hr/p/0a1b2c3d4e5f-senior-robotics-engineer?source=LinkedIn',
