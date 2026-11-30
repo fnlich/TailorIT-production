@@ -8,6 +8,7 @@ import type { DbQueries } from '../../db/types';
 import type { SiteReader, SiteReadRefusal, SiteReadRequest, SiteReadResult } from '../../seams';
 import { assertNewReadAllowed, NewReadRefusedError } from '../identity';
 import { assertRedirectAllowed, OutboundRefusedError } from '../outbound';
+import { robotsAppliesTo } from '../robots-exemptions'; // v392 ROBOTS2 (SP v392 PLAN R-a)
 import { isAddressRefused } from './address';
 import { isChallengeAnswer, wallOf } from './detect';
 import { robotsForHost, type RobotsReadContext } from './robots';
@@ -24,7 +25,8 @@ import { defaultSiteTransport, type SiteAnswer, type SiteTransport } from './tra
 //      (outbound.ts), else `held`;
 //   4. crawl_opt_outs (the domain and every host under it): `opted_out`;
 //   5. the host's hold (crawl_hosts.hold_until: Retry-After, the breaker, a bot check, an admin): `held` with retryAt;
-//   6. robots.txt (robots.ts: site_robots, 24 hours): a disallow, or a file that cannot be read now, answers `robots`;
+//   6. robots.txt (robots.ts: site_robots, 24 hours): a disallow, or a file that cannot be read now, answers `robots`
+//      (v392 ROBOTS2: never asked of a job platform's host: core/http/robots-exemptions.ts robotsAppliesTo);
 //   7. the host's pace (crawl_hosts, one statement per request): at least SITE_READER_HOST_GAP_SECONDS apart, or the
 //      host's Crawl-delay; a slot further away than a few gaps answers `held` with retryAt;
 //   8. the request, through transport.ts (undici): its connection only to a public address, checked when it is made
@@ -171,14 +173,17 @@ export function createSiteReader(options: SiteReaderOptions = {}): SiteReader {
         // 5. The host's hold.
         const hold = await holdOf(deps.db, host, iso(now()));
         if (hold) return refusal('held', { retryAt: hold.until, holdReason: hold.reason });
-        // 6. robots.txt.
+        // 6. robots.txt. v392 ROBOTS2 (SP v392 PLAN R-a): never a job platform's host (robotsAppliesTo: the one rule, the
+        // ingest client's too), whoever reads it (a career site left on a platform's host, a page Add job reads there).
         try {
-          const file = await robotsForHost(robots, host);
-          const verdict = robotsVerdict(file, [`${url.pathname}${url.search}`]);
-          if (verdict === 'unreachable') {
-            return refusal('robots', { retryAt: iso(now() + c.get('INGEST_HOST_BREAKER_HOLD_MINUTES') * 60_000) });
+          if (robotsAppliesTo(url)) {
+            const file = await robotsForHost(robots, host);
+            const verdict = robotsVerdict(file, [`${url.pathname}${url.search}`]);
+            if (verdict === 'unreachable') {
+              return refusal('robots', { retryAt: iso(now() + c.get('INGEST_HOST_BREAKER_HOLD_MINUTES') * 60_000) });
+            }
+            if (verdict === 'disallowed') return refusal('robots');
           }
-          if (verdict === 'disallowed') return refusal('robots');
           // 7. The host's pace (v37 LANE: a Workday host's turn held until its answer; v37 FIX-LANE: any lane's host).
           await gate.takeTurn(host, {
             minIntervalMs: gapMs,

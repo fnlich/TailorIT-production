@@ -231,14 +231,7 @@ export const zohoRecruitAdapter = defineAdapter({
   label: 'Zoho Recruit careers site',
   access: 'page',
   hosts: ['*.zohorecruit.com', '*.zohorecruit.eu', '*.zohorecruit.in', '*.zohorecruit.com.au'],
-  robotsPaths(source) {
-    try {
-      zohoRecruitHostOfSource(source.config);
-      return [`/jobs/${ZOHO_RECRUIT_PORTAL}`, `/jobs/${ZOHO_RECRUIT_PORTAL}/`];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const host = zohoRecruitHostOfSource(source.config);

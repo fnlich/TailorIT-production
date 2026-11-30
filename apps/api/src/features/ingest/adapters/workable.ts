@@ -325,11 +325,7 @@ export const workableAdapter = defineAdapter({
   label: 'Workable account',
   access: 'api',
   hosts: ['apply.workable.com'],
-  robotsPaths(source) {
-    const account = encodeURIComponent(workableAccount(String(source.config.account ?? '')));
-    // v39 WORK (W2): and its own record once (its uid).
-    return [`/api/v1/widget/accounts/${account}?details=false`, `/api/v2/accounts/${account}/jobs/`, `/api/v1/accounts/${account}`];
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     const account = workableAccount(configText(source.config, 'account', 'Workable account name'));
     if (!account) throw new SourceNeedsSettingError('This source has no Workable account name. Edit the source and add it.');

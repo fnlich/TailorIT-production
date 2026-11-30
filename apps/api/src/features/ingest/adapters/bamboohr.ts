@@ -408,14 +408,7 @@ export const bamboohrAdapter = defineAdapter({
   label: 'BambooHR careers list',
   access: 'api',
   hosts: ['*.bamboohr.com'],
-  robotsPaths(source) {
-    try {
-      bamboohrFeedOf(source.config);
-      return ['/careers/list', '/careers/', '/careers']; // v37 FIX-37A (E6): the careers page, for the company's name
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const feed = bamboohrFeedOf(source.config);

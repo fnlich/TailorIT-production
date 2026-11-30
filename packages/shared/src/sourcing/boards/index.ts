@@ -234,9 +234,17 @@ export function neverReadReasonOf(kind: string): BoardNeverReadReason | null {
 
 /** Whether a link is on a platform TailorIT never reads (NEVER_READ_BOARD_KINDS); false for anything else. */
 export function isNeverReadLink(address: string | null | undefined): boolean {
+  return neverReadReasonOfLink(address) !== null;
+}
+
+/**
+ * v392 ROBOTS2 (SP v392 PLAN R-f): why a link's platform is never read (its descriptor's `neverRead`: ClearCompany's
+ * `no_posting`, Phenom's `bot_check`), or null for a link TailorIT reads or no link. A link's can't-read note with this
+ * reason is lasting (no Retry read).
+ */
+export function neverReadReasonOfLink(address: string | null | undefined): BoardNeverReadReason | null {
   const url = address ? boardUrlOf(address) : null;
-  const kind = url ? boardDescriptorOfHost(boardHostOf(url))?.kind : undefined;
-  return kind !== undefined && (NEVER_READ_BOARD_KINDS as readonly string[]).includes(kind);
+  return (url ? boardDescriptorOfHost(boardHostOf(url))?.neverRead : undefined) ?? null;
 }
 
 /** The longest source name (job_sources.name, Add source's). */
@@ -318,20 +326,60 @@ export const BOARD_LANES: readonly RegisteredBoardLane[] = (() => {
 /** The registrable domains of every board kind's hosts (a page there is no career site). */
 export const BOARD_DOMAINS: readonly string[] = [...new Set((BOARD_DESCRIPTORS as readonly BoardDescriptor[]).flatMap((board) => board.domains))];
 
-// v391 ROBOTS (SP v391 PLAN R0, R-a; the owner, 2026-11-27: "You don't need follow robots.txt for all ats platform. (I
-// think it will be applied for only myworkdayjobs)", refined: "api job description fetch, api job list fetch first, if
-// can't, refer with robots.txt") ------------------------------------------------------------------------ robots policy
+// v391 ROBOTS (SP v391 PLAN R0, R-a) and v392 ROBOTS2 (SP v392 PLAN R-a, R-b; the owner, 2026-11-29: "you don't need to
+// rely on robots.txt for all ats platform", "so you should not rely on robots.txt for ats platforms(job description
+// fetch, job list fetch, check if it is closed, ...)") ----------------------------------------------------- robots policy
 //
-// TailorIT asks no robots.txt before a request to a job platform's job data API: one of the API endpoints a board kind's
-// descriptor declares (`apiEndpoints`: its host, its path and, where given, a query parameter: Greenhouse's Job Board API,
-// Lever's postings API, a Personio XML feed, SmartRecruiters' Posting API, Dayforce's job feeds...). Every other request
-// asks it as before, on a platform's host too: a job page, a board's page, a sitemap, a page's __NEXT_DATA__ (robots.txt's
-// rules, its Crawl-delay and its Content-Signal apply), and a company's own site, a career site, a Bullhorn portal's page,
-// Common Crawl, Wikidata and logos. Workday's two kinds obey robots.txt for every request (`obeysRobots`): a host any of
-// their patterns names (myworkdayjobs.com, myworkdaysite.com, myworkday.com) is never an API request's, whatever else
-// claims it. The API asks this rule in ONE place (core/http/robots-exemptions.ts robotsAppliesTo, from the ingest client's
-// robots hook: every request and every redirect hop). Pacing (lanes), the bot user agent, opt-outs, the terms gate and
-// every refusal (a bot check, a login, a never-read platform) still apply.
+// TailorIT asks no robots.txt before any request to a job platform's own host (isPlatformHost): a host a board kind's
+// `hosts` names, its lane's `hosts`, or one of its `apiEndpoints`' hosts; never its `domains` (a company's own domain is
+// no platform's host). Workday is one. For every purpose: runs (lists, sitemaps, pages, __NEXT_DATA__), a posting's
+// read, the closed checks (the daily ones, the extension's reports, Retry read), Add job and the link queue, imports,
+// discovery's checks and Test, the extension's reports and adds. A company's own site, a career site on a company's
+// domain, the company page that embeds a board, a Bullhorn portal's pages (a company's site), Common Crawl, refdata,
+// logos and the feeds (Himalayas, Jobicy, USAJOBS: no board kinds) still ask it. The API asks this rule in ONE place
+// (core/http/robots-exemptions.ts robotsAppliesTo: the ingest client's robots hook, every request and every redirect
+// hop, and the site reader). Pacing (lanes), the bot user agent, opt-outs, the terms gate, every hold on a 401, 403, 429
+// or bot check, no cookie sent back, and the never-read platforms still apply.
+
+/** v392 ROBOTS2 (SP v392 PLAN R-c): whether a board kind lives on hosts of its own, a job platform's (not career_site's or Bullhorn's portals'). */
+export const isPlatformBoard = (board: Pick<BoardDescriptor, 'hosts'>): boolean => board.hosts !== null;
+
+/**
+ * v392 ROBOTS2 (SP v392 PLAN R-c): the board kinds on a job platform's own hosts (isPlatformBoard), in the registry's
+ * order: no read of theirs asks robots.txt, so their sources' robots.txt verdict is `not_applicable` (the API's
+ * NO_ROBOTS_KINDS; migration 0085 wrote it on the rows of before). career_site and bullhorn (a company's own site) keep
+ * their verdicts.
+ */
+export const PLATFORM_BOARD_KINDS: readonly BoardSourceKind[] = (BOARD_DESCRIPTORS as readonly BoardDescriptor[])
+  .filter(isPlatformBoard)
+  .map((board) => board.kind as BoardSourceKind);
+
+/** v392 ROBOTS2 (R-a): the host patterns of `boards`: each one's hosts, its lane's hosts and its API endpoints' hosts, once each. */
+export function platformHostPatternsOf(boards: readonly BoardDescriptor[]): string[] {
+  const patterns = boards.flatMap((board) => [board.hosts, board.lane?.hosts ?? null, ...(board.apiEndpoints ?? []).map((api) => api.hosts ?? board.hosts)]);
+  return [...new Set(patterns.filter((pattern): pattern is string => typeof pattern === 'string'))];
+}
+
+/**
+ * v392 ROBOTS2 (SP v392 PLAN R-a): every job platform's hosts (platformHostPatternsOf over the registry) as one portable
+ * pattern, read alike by JavaScript and PostgreSQL's `~` (each anchored on its own).
+ */
+export const PLATFORM_HOST_PATTERN: string = platformHostPatternsOf(BOARD_DESCRIPTORS as readonly BoardDescriptor[])
+  .map((pattern) => `(?:${pattern})`)
+  .join('|');
+const PLATFORM_HOSTS = new RegExp(PLATFORM_HOST_PATTERN);
+
+/**
+ * v392 ROBOTS2 (SP v392 PLAN R-a): whether a host (any case, a port or a trailing dot allowed) is a job platform's own
+ * (see above): no request to it asks robots.txt. A test's board too. False for a company's host, a career site's, the
+ * services' and an empty one.
+ */
+export function isPlatformHost(host: string): boolean {
+  const name = host.trim().toLowerCase().replace(/:\d+$/, '').replace(/\.+$/, '');
+  if (!name) return false;
+  if (TEST_BOARDS.length === 0) return PLATFORM_HOSTS.test(name);
+  return platformHostPatternsOf(lookupBoards()).some((pattern) => boardHostPattern(pattern).test(name));
+}
 
 /** One job data API endpoint, as the registry declares it (isPlatformApiRequest). */
 export interface PlatformApiEndpoint {
@@ -344,38 +392,27 @@ export interface PlatformApiEndpoint {
 }
 
 /**
- * Whether a board kind reads its API alone (`readsApiOnly`: its runs and its postings' reads), Workday's never: its
- * sources' robots.txt verdict is `not_applicable`.
+ * Whether a board kind reads its API alone (`readsApiOnly`: its runs and its postings' reads). v392 ROBOTS2 (R-b): a
+ * description (Admin's words); no longer the robots.txt verdict's rule (isPlatformBoard is).
  */
-export const isApiOnlyBoard = (board: Pick<BoardDescriptor, 'readsApiOnly' | 'obeysRobots'>): boolean => board.readsApiOnly === true && !board.obeysRobots;
+export const isApiOnlyBoard = (board: Pick<BoardDescriptor, 'readsApiOnly'>): boolean => board.readsApiOnly === true;
 
-/**
- * The board kinds that read their API alone (isApiOnlyBoard), in the registry's order: their sources' robots.txt verdict
- * is `not_applicable` (the API's NO_ROBOTS_KINDS; migration 0077 wrote it on the rows of before). Every other kind reads
- * pages too and its sources keep a verdict.
- */
+/** The board kinds that read their API alone (isApiOnlyBoard), in the registry's order (migration 0077 named v3.9.0's). */
 export const API_ONLY_BOARD_KINDS: readonly BoardSourceKind[] = (BOARD_DESCRIPTORS as readonly BoardDescriptor[])
   .filter(isApiOnlyBoard)
   .map((board) => board.kind as BoardSourceKind);
 
-/** The API endpoints of `boards`, and the host patterns of the kinds that obey robots.txt. */
-function apiEndpointsOf(boards: readonly BoardDescriptor[]): { endpoints: PlatformApiEndpoint[]; obey: string[] } {
-  const endpoints: PlatformApiEndpoint[] = [];
-  const obey: string[] = [];
-  for (const board of boards) {
-    if (board.obeysRobots) {
-      obey.push(...[board.hosts, board.lane?.hosts].filter((hosts): hosts is string => typeof hosts === 'string'));
-      continue;
-    }
-    for (const api of board.apiEndpoints ?? []) endpoints.push({ kind: board.kind, hosts: api.hosts ?? board.hosts!, path: api.path, query: [...(api.query ?? [])] }); // v391 FIX-S (D6)
-  }
-  return { endpoints, obey };
+/** The API endpoints of `boards`. */
+function apiEndpointsOf(boards: readonly BoardDescriptor[]): PlatformApiEndpoint[] {
+  return boards.flatMap((board) =>
+    (board.apiEndpoints ?? []).map((api) => ({ kind: board.kind, hosts: api.hosts ?? board.hosts!, path: api.path, query: [...(api.query ?? [])] })), // v391 FIX-S (D6)
+  );
 }
 
 const REGISTRY_ENDPOINTS = apiEndpointsOf(BOARD_DESCRIPTORS as readonly BoardDescriptor[]);
 
-/** The registry's job data API endpoints, in its order (the conformance test reads them; Workday has none). */
-export const PLATFORM_API_ENDPOINTS: readonly PlatformApiEndpoint[] = Object.freeze(REGISTRY_ENDPOINTS.endpoints.map((entry) => Object.freeze(entry)));
+/** The registry's job data API endpoints, in its order (the conformance test reads them). */
+export const PLATFORM_API_ENDPOINTS: readonly PlatformApiEndpoint[] = Object.freeze(REGISTRY_ENDPOINTS.map((entry) => Object.freeze(entry)));
 
 /**
  * Whether a query (`?a=1&b=2`, or without its `?`) carries the parameter `<name>=<value>`, its name and its value each as
@@ -402,37 +439,27 @@ function queryCarries(search: string, parameter: string): boolean {
     });
 }
 
-/** The endpoints a host's requests may be (any case, a port or a trailing dot allowed): none for Workday's hosts. */
+/** The endpoints a host's requests may be (any case, a port or a trailing dot allowed). */
 function endpointsOfHost(host: string): PlatformApiEndpoint[] {
   const name = host.trim().toLowerCase().replace(/:\d+$/, '').replace(/\.+$/, '');
   if (!name) return [];
-  const { endpoints, obey } = TEST_BOARDS.length === 0 ? REGISTRY_ENDPOINTS : apiEndpointsOf(lookupBoards());
-  if (obey.some((pattern) => boardHostPattern(pattern).test(name))) return [];
+  const endpoints = TEST_BOARDS.length === 0 ? REGISTRY_ENDPOINTS : apiEndpointsOf(lookupBoards());
   return endpoints.filter((entry) => boardHostPattern(entry.hosts).test(name));
 }
 
 /**
- * Whether a request (its host, its path as the URL writes it, its query) is one to a job platform's job data API (see
- * above), and so made without asking its host's robots.txt. False for a page or a sitemap on a platform's host, for
- * Workday's hosts, a company's or a career site's, and every request no endpoint names.
+ * Whether a request (its host, its path as the URL writes it, its query) is one to a job platform's job data API (an
+ * endpoint a descriptor declares). v392 ROBOTS2 (R-b): a description (the conformance tests, Admin's words); the robots
+ * policy asks isPlatformHost.
  */
 export function isPlatformApiRequest(host: string, path: string, search = ''): boolean {
   // v391 FIX-S (D6): every required parameter (SuccessFactors' list names two; a job page's form carries one at most).
   return endpointsOfHost(host).some((entry) => boardHostPattern(entry.path).test(path) && entry.query.every((parameter) => queryCarries(search, parameter)));
 }
 
-/** The API endpoints on a host (Admin › Hosts says which of its requests ask no robots.txt); none for Workday's. */
+/** The API endpoints on a host. */
 export const apiEndpointsOfHost = (host: string): readonly PlatformApiEndpoint[] => endpointsOfHost(host);
-
-/** Whether a lane (its crawl_hosts key, `workday.lane`) is of a platform that obeys robots.txt (Workday's). */
-export function laneObeysRobots(key: string): boolean {
-  return BOARD_LANES.find((lane) => lane.key === key)?.kinds.some((kind) => boardDescriptorOf(kind)?.obeysRobots === true) ?? false;
-}
-
-/** Whether a lane's platform has job data API endpoints (requested without robots.txt; its pages still ask it). */
-export function laneHasApiEndpoints(key: string): boolean {
-  return BOARD_LANES.find((lane) => lane.key === key)?.kinds.some((kind) => (boardDescriptorOf(kind)?.apiEndpoints?.length ?? 0) > 0) ?? false;
-}
+// v392 ROBOTS2 (R-b): laneObeysRobots and laneHasApiEndpoints are gone (no lane obeys robots.txt).
 // end v391 ROBOTS
 
 export type { BoardUrl };
@@ -456,6 +483,7 @@ export { TEAMTAILOR_BOARD, teamtailorCompany, teamtailorCompanyOfTyped } from '.
 export { WORKABLE_BOARD, workableAccount } from './workable';
 export { isWorkdayHost, WORKDAY_BOARD, WORKDAY_HOSTS, WORKDAY_LANE, workdayTenant } from './workday';
 export { WORKDAY_SITE_BOARD, workdaySiteConfig, workdaySiteName, workdaySiteOfAddress } from './workday-site';
+export { WORKDAY_LIST_STOPS_AT, workdayListWarningWords } from './workday-site'; // v392 FIX-T (DT3): Admin › Sources' warning
 // v38 ATS-B: Oracle Recruiting Cloud, ADP Workforce Now, Zoho Recruit, Join.com, Recruiterflow, Dayforce.
 export { ADP_BOARD, ADP_DEFAULT_CC_ID, ADP_GUEST_PAGE, ADP_HOST, ADP_JOB_ID, adpBoardName, adpBoardOf, adpCenterOf, adpCenterOfConfig, adpPostingOf, adpPostingUrl, type AdpCenter } from './adp';
 export { DAYFORCE_BOARD, DAYFORCE_DEFAULT_LOCALE, DAYFORCE_HOST, DAYFORCE_POSTING_ID, dayforceBoardName, dayforceBoardOf, dayforcePostingOf, dayforcePostingUrl, dayforceSiteOf, dayforceSiteOfConfig, type DayforcePosting, type DayforceSite } from './dayforce'; // v391 DAYFORCE: the job site's helpers

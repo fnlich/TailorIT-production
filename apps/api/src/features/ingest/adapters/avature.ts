@@ -246,14 +246,7 @@ export const avatureAdapter = defineAdapter({
   label: 'Avature careers site',
   access: 'page',
   hosts: ['*.avature.net'],
-  robotsPaths(source) {
-    try {
-      const { path } = avatureSiteOf(source.config);
-      return [`${path}/SearchJobs`, `${path}/JobDetail/`];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const { site, host } = avatureSiteOf(source.config);

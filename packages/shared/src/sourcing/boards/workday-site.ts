@@ -3,9 +3,9 @@ import { BOARD_CONFIG_COMMON, defineBoard } from './define';
 import { boardHostOf, configWords } from './url';
 import { isWorkdayHost, WORKDAY_HOSTS, WORKDAY_LANE } from './workday';
 
-// v38 FRAME: Workday career sites (v30 S3: each listed by its own sitemap, each posting read on its own; the API's
-// adapters/workdaySite.ts). A board is <host>/<site> or <host>/recruiting/<tenant>/<site>: the host in lower case, the
-// tenant and the site as written (v30 FIX-A: a site path's case is kept).
+// v38 FRAME: Workday career sites (v30 S3: each posting read on its own; the API's adapters/workdaySite.ts; v392 WDLIST:
+// each listed by Workday's own job list, no sitemap). A board is <host>/<site> or <host>/recruiting/<tenant>/<site>: the
+// host in lower case, the tenant and the site as written (v30 FIX-A: a site path's case is kept).
 
 /**
  * A Workday career site's name: <host>/<site> or <host>/recruiting/<tenant>/<site>; '' when none. Lookups of a board
@@ -57,6 +57,21 @@ export function workdaySiteOfAddress(host: string, parts: readonly string[]): st
   return `${host}/${site}`;
 }
 
+// v392 WDLIST (SP v392 PLAN W-d) -------------------------------------------------------------------- the 2,000 warning
+
+/** Where Workday's job list stops (the owner: "The list tops out around 2,000 jobs"). */
+export const WORKDAY_LIST_STOPS_AT = 2000;
+
+/**
+ * Admin › Sources' warning on a Workday career site whose list names 2,000 jobs or more (its learnt `listTotal`):
+ * "Workday lists only 2,000 of its 2,345 jobs"; null for any other value.
+ */
+export function workdayListWarningWords(listTotal: unknown): string | null {
+  if (typeof listTotal !== 'number' || !Number.isSafeInteger(listTotal) || listTotal < WORKDAY_LIST_STOPS_AT) return null;
+  return `Workday lists only ${WORKDAY_LIST_STOPS_AT.toLocaleString('en-US')} of its ${listTotal.toLocaleString('en-US')} jobs`;
+}
+// end v392 WDLIST
+
 export const WORKDAY_SITE_BOARD = defineBoard({
   kind: 'workday_site',
   label: 'Workday career site',
@@ -65,7 +80,15 @@ export const WORKDAY_SITE_BOARD = defineBoard({
   hosts: WORKDAY_HOSTS,
   domains: ['myworkdayjobs.com', 'myworkdaysite.com'],
   configKey: 'careerSite',
-  configSchema: z.strictObject({ host: z.string().min(1), tenant: z.string().min(1), careerSite: z.string().min(1), ...BOARD_CONFIG_COMMON }),
+  // v392 WDLIST (SP v392 PLAN W-d): `listTotal`, the site's list's total when it is 2,000 or more, learnt by its runs
+  // (never typed, imported or exported).
+  configSchema: z.strictObject({
+    host: z.string().min(1),
+    tenant: z.string().min(1),
+    careerSite: z.string().min(1),
+    listTotal: z.number().int().nonnegative().optional(),
+    ...BOARD_CONFIG_COMMON,
+  }),
   keepsCase: true,
   boardOf: workdaySiteName,
   configOfBoard: workdaySiteConfig,
@@ -82,11 +105,14 @@ export const WORKDAY_SITE_BOARD = defineBoard({
   },
   boardOfUrl: (url, parts) => workdaySiteOfAddress(boardHostOf(url), parts),
   lane: WORKDAY_LANE,
-  obeysRobots: true, // v391 ROBOTS (SP v391 PLAN R-a): Workday's hosts keep obeying robots.txt
-  detail: (config) =>
-    configWords(config, 'host') && configWords(config, 'careerSite')
-      ? `Career site ${configWords(config, 'host')}, site ${configWords(config, 'careerSite')}`
-      : null,
+  // v392 ROBOTS2 (SP v392 PLAN R-b): no `obeysRobots`: Workday's hosts are read without robots.txt (isPlatformHost).
+  detail: (config) => {
+    if (!configWords(config, 'host') || !configWords(config, 'careerSite')) return null;
+    const line = `Career site ${configWords(config, 'host')}, site ${configWords(config, 'careerSite')}`;
+    // v392 WDLIST (W-d; the owner: "Warn when total >= 2000"): its own line under the site.
+    const warning = workdayListWarningWords(config.listTotal);
+    return warning ? `${line}\n${warning}` : line;
+  },
   examples: [
     {
       link: 'https://wd3.myworkdaysite.com/en-US/recruiting/acme/Careers_US/job/Remote/Data-Analyst_JR-0042?utm_source=x',

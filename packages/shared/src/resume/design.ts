@@ -88,7 +88,7 @@ export interface ColorPreset {
   secondary: string;
 }
 
-/** The fourteen Primary and Secondary pairs the panel offers, in its order; lower-case hex. */
+/** The nineteen Primary and Secondary pairs the panel offers, in its order; lower-case hex. */
 export const COLOR_PRESETS: readonly ColorPreset[] = [
   { id: 'ink-azure', label: 'Black and azure', primary: '#000000', secondary: '#1e90ff' },
   { id: 'forest-green', label: 'Forest and green', primary: '#124f44', secondary: '#3cb371' },
@@ -105,6 +105,12 @@ export const COLOR_PRESETS: readonly ColorPreset[] = [
   { id: 'ink-orange', label: 'Black and orange', primary: '#111111', secondary: '#e8631a' },
   { id: 'charcoal-teal', label: 'Charcoal and teal', primary: '#202020', secondary: '#0f766e' },
   { id: 'navy-blue', label: 'Navy and blue', primary: '#1c2333', secondary: '#2d5be3' },
+  // v392 TPL: the pairs of the five templates after the owner's 2026-11-29 designs.
+  { id: 'navy-pink', label: 'Navy and pink', primary: '#1f3a5f', secondary: '#e8559a' },
+  { id: 'cobalt', label: 'Cobalt', primary: '#2f4bc1', secondary: '#2f4bc1' },
+  { id: 'midnight-orange', label: 'Midnight and orange', primary: '#1e2a44', secondary: '#e8822c' },
+  { id: 'harbor-teal', label: 'Harbor navy and teal', primary: '#0e2238', secondary: '#38d0c0' },
+  { id: 'olive-gold', label: 'Olive and gold', primary: '#7a5c12', secondary: '#bfa06a' },
 ];
 
 // ------------------------------------------------------------------------------------------- the stored form

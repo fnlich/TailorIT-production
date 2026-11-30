@@ -3,6 +3,7 @@ import {
   HEADER_FIELDS,
   HEADER_PHOTO_ID_PATTERN,
   HEADER_PHOTO_SHAPES,
+  HEADER_CONTACTS_TITLE_MAX,
   MAX_CUSTOM_SECTION_TITLE_LENGTH,
   MAX_INTEREST_LENGTH,
   MAX_RESUME_CUSTOM_SECTIONS,
@@ -402,6 +403,17 @@ function writeHeading(document: ResumeDocument, ref: string, value: string): Res
 }
 
 /**
+ * v392 FIX-PERF (DP6 L4): the side column's contacts under `value` (one line, at most the cap); empty goes back to the
+ * template's own word ("Contact").
+ */
+function writeContactsTitle(document: ResumeDocument, value: string): ResumeDocument {
+  const title = cut(oneLine(value), HEADER_CONTACTS_TITLE_MAX);
+  const header = { ...(document.header ?? { hidden: [] }) };
+  delete header.contactsTitle;
+  return { ...document, header: title.trim() ? { ...header, contactsTitle: title } : header };
+}
+
+/**
  * A plain field set to `value` as typed (a line break becomes a space). A rich field given plain text stores it
  * escaped; a date goes through `setDate`; a section title, a group name and a chip are written as their own actions
  * write them (a chip is renamed: trimmed and checked for a duplicate, so write it when it is committed, not per key).
@@ -437,6 +449,8 @@ export function setText(
       };
     case 'heading':
       return { document: writeHeading(document, target.kind, value), path };
+    case 'contactsTitle':
+      return { document: writeContactsTitle(document, value), path };
     case 'groupName':
       return { document: renameGroup(document, target.group, value).document, path };
     case 'chip': {
@@ -1379,6 +1393,8 @@ export function valueAt(document: ResumeDocument, path: string): unknown {
       return document.customSections?.find((section) => section.key === target.key)?.title;
     case 'heading':
       return document.layout?.find((item) => item.ref === target.kind)?.heading;
+    case 'contactsTitle':
+      return document.header?.contactsTitle;
     case 'groupName':
       return groupsOf(document)[target.group]?.category;
     case 'chip':

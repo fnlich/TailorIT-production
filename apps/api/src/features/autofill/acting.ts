@@ -79,3 +79,8 @@ export const AUTOFILL_CLOSED_ACTING: ActingSpec = 'never';
 /** report-router.ts: POST /jobs/report (the extension's automatic job adds; its token alone). */
 export const AUTOFILL_REPORT_ACTING: ActingSpec = 'never';
 // end v391 AUTO
+
+// v392 TWEB
+/** ai-usage-router.ts: GET /ai/usage (whether the token owner's AI use for today is used up; its token alone). */
+export const AUTOFILL_AI_USAGE_ACTING: ActingSpec = 'never';
+// end v392 TWEB

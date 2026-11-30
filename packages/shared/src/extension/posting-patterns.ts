@@ -16,8 +16,8 @@ interface GeneratedPostingPattern {
 
 /** 43 patterns of 39 board kinds, in the registry's order. */
 export const POSTING_PATTERNS: readonly GeneratedPostingPattern[] = [
-  {"kind":"greenhouse","host":"^(?:job-)?boards\\.greenhouse\\.io$","path":"^/[^/]+/jobs/\\d+/?$"},
-  {"kind":"greenhouse","host":"^(?:job-)?boards\\.greenhouse\\.io$","path":"^/embed/job_app/?$","need":["for","token"],"keep":["for","token"]},
+  {"kind":"greenhouse","host":"^(?:job-)?boards(?:\\.eu)?\\.greenhouse\\.io$","path":"^/[^/]+/jobs/\\d+/?$"},
+  {"kind":"greenhouse","host":"^(?:job-)?boards(?:\\.eu)?\\.greenhouse\\.io$","path":"^/embed/job_app/?$","need":["for","token"],"keep":["for","token"]},
   {"kind":"lever","host":"^jobs(?:\\.eu)?\\.lever\\.co$","path":"^/[^/]+/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:/apply)?(?:/thanks)?/?$"},
   {"kind":"ashby","host":"^jobs\\.ashbyhq\\.com$","path":"^/[^/]+/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:/application)?/?$"},
   {"kind":"workable","host":"^(?!jobs\\.workable\\.com$)(?:.+\\.)?workable\\.com$","path":"^/(?:[^/]+/)?j/[0-9a-z]{6,20}(?:/apply)?/?$"},

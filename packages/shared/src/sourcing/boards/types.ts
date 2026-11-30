@@ -77,11 +77,13 @@ export interface BoardLane {
 
 // v391 ROBOTS (SP v391 PLAN R0, R-a, R-g): the robots policy's and the never-read rule's descriptor fields.
 /**
- * v391 ROBOTS (SP v391 PLAN R0; the owner, 2026-11-27: "api job description fetch, api job list fetch first, if can't,
- * refer with robots.txt"): one of a platform's job data API endpoints (JSON, XML or RSS: a posting's, a list's, a feed),
- * which TailorIT requests without asking robots.txt (./index.ts isPlatformApiRequest). A request is one when its host,
- * its path and (where given) one of its query's parameters match; its pages (a job page, a board's page, a sitemap, a
- * page's __NEXT_DATA__) are none and keep obeying robots.txt. Each as narrow as the platform's real API.
+ * v391 ROBOTS (SP v391 PLAN R0): one of a platform's job data API endpoints (JSON, XML or RSS: a posting's, a list's, a
+ * feed; ./index.ts isPlatformApiRequest). A request is one when its host, its path and (where given) its query's
+ * parameters match. Each as narrow as the platform's real API.
+ * v392 ROBOTS2 (SP v392 PLAN R-a, R-b; the owner, 2026-11-29: "you don't need to rely on robots.txt for all ats
+ * platform"): a description only. No request to a job platform's host asks robots.txt (./index.ts isPlatformHost: its
+ * hosts, its lane's and these endpoints' hosts), its pages and sitemaps too; an endpoint's `hosts` make a host a
+ * platform's (Greenhouse's, Lever's and Ashby's API hosts are named nowhere else), and Admin says which hosts are APIs.
  */
 export interface BoardApiEndpoint {
   /**
@@ -104,12 +106,13 @@ export interface BoardApiEndpoint {
 }
 
 /**
- * v391 ROBOTS (SP v391 PLAN R-g): why TailorIT never reads a platform (BoardDescriptor.neverRead): `robots` (its
- * robots.txt asks every robot not to read its job data: kept until its own reader lands), `bot_check` (a bot check
- * guards every page), `needs_login` (its job site needs the employer's own login). Each is a JobVerifyReason (a link's
- * can't-read answer); a new one needs its words where the API says why (career/platforms.ts NEVER_READ_WHY).
+ * v391 ROBOTS (SP v391 PLAN R-g): why TailorIT never reads a platform (BoardDescriptor.neverRead): `bot_check` (a bot
+ * check guards every page), `needs_login` (its job site needs the employer's own login). Each is a JobVerifyReason (a
+ * link's can't-read answer); a new one needs its words where the API says why (career/platforms.ts NEVER_READ_WHY).
+ * v392 ROBOTS2 (SP v392 PLAN R-f): `no_posting` (its pages hold no job data TailorIT can read: ClearCompany's, one script
+ * shell and no job API; its badge "Unsupported site"); `robots` is no reason any more (no platform's robots.txt is asked).
  */
-export type BoardNeverReadReason = 'robots' | 'bot_check' | 'needs_login';
+export type BoardNeverReadReason = 'no_posting' | 'bot_check' | 'needs_login';
 // end v391 ROBOTS
 
 /**
@@ -247,22 +250,18 @@ export interface BoardDescriptor<K extends string = string> {
   /** Its lane (SP v38 PLAN A4): every platform that answers all its employers from one limit has one. */
   readonly lane?: BoardLane;
   /**
-   * v391 ROBOTS (SP v391 PLAN R0): its job data API endpoints (BoardApiEndpoint), requested without robots.txt (the
-   * robots policy: ./index.ts isPlatformApiRequest). Absent: none (its pages obey robots.txt).
+   * v391 ROBOTS (SP v391 PLAN R0): its job data API endpoints (BoardApiEndpoint). v392 ROBOTS2 (SP v392 PLAN R-b): a
+   * description (and their hosts are the platform's: ./index.ts isPlatformHost); no request to a platform's host asks
+   * robots.txt. Absent: none.
    */
   readonly apiEndpoints?: readonly BoardApiEndpoint[];
   /**
-   * v391 ROBOTS (SP v391 PLAN R0, R-e, R-i): its runs and its postings' reads request its apiEndpoints alone (no page,
-   * no sitemap): its sources' robots.txt verdict is `not_applicable`, and a link of it TailorIT could not read for
-   * robots.txt is read again once (jobs/add/robots-pass.ts). Absent: it reads pages too (its sources keep a verdict).
+   * v391 ROBOTS (SP v391 PLAN R0): its runs and its postings' reads request its apiEndpoints alone (no page, no sitemap).
+   * v392 ROBOTS2 (SP v392 PLAN R-b): a description only (Admin's words, the dry-run checks); every kind with hosts reads
+   * without robots.txt, so its sources' verdict is `not_applicable` whatever this says. Absent: it reads pages too.
    */
   readonly readsApiOnly?: true;
-  /**
-   * v391 ROBOTS (SP v391 PLAN R0; the owner, 2026-11-27): its hosts obey robots.txt for every request (Workday's two
-   * kinds): no API endpoint of theirs, and a host any of their patterns names is never an API request's (whatever else
-   * claims it).
-   */
-  readonly obeysRobots?: true;
+  // v392 ROBOTS2 (SP v392 PLAN R-b): `obeysRobots` (Workday's two kinds) is gone: Workday is read without robots.txt too.
   /**
    * v391 ROBOTS (SP v391 PLAN R-g): TailorIT never sends this platform a request, and why (BoardNeverReadReason): the one
    * never-read rule (./index.ts NEVER_READ_BOARD_KINDS; the API's career/platforms.ts derives its map from it). A kind

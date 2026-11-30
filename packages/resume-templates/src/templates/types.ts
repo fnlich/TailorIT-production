@@ -20,4 +20,10 @@ export interface TemplateDefinition {
   Box: ComponentType<{ content: BoxContent; view: ResumeView; look: BlockLook }>;
   /** Drawn on each page sheet, behind the text; it never changes the size of anything in the flow. */
   Background?: ComponentType<{ view: ResumeView; page: number }>;
+  /**
+   * v392 FIX-PERF (DP6 L1): the layout marks a box that starts its column on a later page (`[data-rt-page-top]`, the
+   * repeated title too), so the template can leave out a mark it draws above a box (Blueprint's node). The mark is
+   * absolutely placed: no box changes size.
+   */
+  marksPageTops?: boolean;
 }

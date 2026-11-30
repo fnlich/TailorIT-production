@@ -258,15 +258,7 @@ export const jibeAdapter = defineAdapter({
   label: 'Jibe company',
   access: 'api',
   hosts: ['*.jibeapply.com'],
-  // The list (an API request: no robots.txt) and a posting's page (read only for a job the list does not name).
-  robotsPaths(source) {
-    try {
-      jibeCompanyOf(source.config);
-      return [`/api/jobs?page=1&limit=${JIBE_PAGE_LIMIT}`, '/jobs/0'];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const company = jibeCompanyOf(source.config);

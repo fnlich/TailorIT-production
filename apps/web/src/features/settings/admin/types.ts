@@ -118,6 +118,8 @@ export interface SourceTestResult {
   count: number;
   samples: string[];
   companyName: string | null;
+  /** v392 WDLIST: a warning about the board's list (a Workday career site's stops at 2,000); absent when none. */
+  warning?: string;
 }
 
 export interface LakeTestResult {

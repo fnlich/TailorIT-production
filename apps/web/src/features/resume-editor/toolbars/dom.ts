@@ -33,9 +33,19 @@ export function pageOf(canvas: HTMLElement): HTMLElement | null {
   return canvas.querySelector<HTMLElement>('[data-resume-canvas]');
 }
 
-/** What a click or the caret at `target` selects on the page; null outside the header and the sections. */
+/**
+ * What a click or the caret at `target` selects on the page; null outside the header and the sections. v392 TPL: a part
+ * of the header a template prints in a column (`[data-rt-part]`, Blueprint's contacts) selects the header. v392
+ * FIX-PERF (DP3): a section a template prints in its header (Midnight's summary) selects that section.
+ */
 export function selectionAt(target: Element): Selection | null {
-  if (target.closest('[data-rt-box="header"]')) return { type: 'header' };
+  const inHeader = target.closest('[data-rt-box="header"] [data-rt-section]');
+  const headerRef = inHeader?.getAttribute('data-rt-section');
+  if (headerRef) {
+    const field = target.closest('[data-edit-path]')?.getAttribute('data-edit-path') ?? undefined;
+    return { type: 'section', ref: headerRef, ...(field ? { path: field } : {}) };
+  }
+  if (target.closest('[data-rt-box="header"],[data-rt-part]')) return { type: 'header' };
   const entry = target.closest('[data-rt-entry]');
   const entryPath = entry?.getAttribute('data-rt-entry');
   if (entryPath) {

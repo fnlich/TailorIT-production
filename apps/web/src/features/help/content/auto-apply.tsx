@@ -117,6 +117,14 @@ function Queue() {
         copy each answer, apply, then choose <Ui>{t('LABEL_JOB_MARK_APPLIED')}</Ui>. Applying by hand never counts toward a
         daily limit. Cancel stops a Prepare at once; Remove takes a job out of the queue.
       </P>
+      {/* v392 EMBED (SP v392 PLAN E5-a, E5-b): a company's careers page that shows a Greenhouse or Ashby board. */}
+      <P>
+        A job on a company&apos;s careers page that shows a Greenhouse or Ashby job board is applied to on the board&apos;s
+        own form (Greenhouse&apos;s application form, Ashby&apos;s application), never the careers page. A job queued as{' '}
+        <Ui>{t('STATE_MANUAL')}</Ui> before TailorIT found its board is auto-applied once it has the board&apos;s link.{' '}
+        {/* v392 FIX-T (SP v392 FIXES-392 DT4; REVIEW392-ux L4) */}
+        Jobs on Greenhouse&apos;s EU boards are applied to by hand for now.
+      </P>
       <P>
         Removing a saved job (the Saved pane&apos;s <Ui>{SAVED_SELECT.remove}</Ui>, Jobs&apos; <Ui>{SELECTION_COPY.unsave}</Ui>, or
         archiving it in the Job Tracker) also removes it from the queue while it waits there, and the result says so. A job

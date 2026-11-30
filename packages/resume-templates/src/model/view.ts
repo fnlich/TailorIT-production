@@ -6,9 +6,13 @@ import {
   isFieldShown,
   isHeaderFieldShown,
   isSafeInlineHref,
+  monthIndex,
+  monthsOf,
   parseInline,
+  parseResumeDate,
   parseSectionRef,
   RESUME_TEMPLATES,
+  rangesOfEntries,
   resolveDesign,
   withPositionalEntryIds,
   type HeaderField,
@@ -54,12 +58,26 @@ export interface ContactView extends TextView {
   line: number;
 }
 
+/** v392 TPL: one figure of a header's row: "10+" over "Years experience". Worked out from the document, never typed. */
+export interface MetricView {
+  value: string;
+  label: string;
+}
+
 export interface HeaderView {
   name: TextView;
   title: TextView | null;
   contacts: ContactView[];
   photo: { photoId: string; shape: 'round' | 'square' } | null;
   uppercaseName: boolean;
+  /** v392 TPL: the summary, when the template prints it in the header (`header.summary`); absent otherwise. */
+  summary?: RichView;
+  /** v392 TPL: the employers of the experience in its order, two or more, when the template prints a trail. */
+  trail?: string[];
+  /** v392 TPL: the figures of the header's row, when the template prints one and the resume holds any. */
+  metrics?: MetricView[];
+  /** v392 FIX-PERF (DP6 L4): the person's title over the side column's contacts, when the template prints them there. */
+  contactsTitle?: string;
 }
 
 /** A short fact, with the word printed before it ('GPA'), or null when it prints alone. */
@@ -89,6 +107,18 @@ export interface EntryView {
   bullets: RichView[];
   /** Languages only: the dots (null when no level is set) and the label. */
   level: { value: number | null; label: TextView | null } | null;
+  /**
+   * v392 TPL: a role at the same employer as the printed role before it, on a template that groups roles
+   * (`groupRoles`), in static mode only; absent otherwise.
+   */
+  continues?: true;
+  /**
+   * v392 FIX-PERF (DP2): on the first role of a group, the employer's whole span, from the group's earliest start to its
+   * latest end, when it is not the role's own dates; absent otherwise.
+   */
+  span?: TextView;
+  /** v392 FIX-PERF (DP2): on a later role of a group, its place is the role's above (so it is not printed again). */
+  samePlace?: true;
 }
 
 export interface SkillGroupView {
@@ -113,6 +143,11 @@ export interface SectionView {
   body: SectionBody;
   /** Short entries laid this many to a row in the section's column (1: one per row). */
   perRow: number;
+  /**
+   * v392 FIX-PERF (DP3): a section the template prints in its header (Midnight's summary): still a section of the
+   * editor (selected, hidden, listed, edited on a phone), but no box of the columns. Absent otherwise.
+   */
+  inHeader?: true;
 }
 
 export interface ResumeView {
@@ -201,6 +236,8 @@ interface Context {
   markup: boolean;
   /** Between the two ends of a period, as the template prints it. */
   dateSeparator: string;
+  /** v392 TPL: roles at one employer print under it (the template's `groupRoles`, static mode). */
+  groupRoles: boolean;
 }
 
 function runsOf(context: Context, value: string): InlineRun[] {
@@ -411,6 +448,71 @@ function entryView(kind: ToggleKind, base: string, entry: Entry, context: Contex
   return view;
 }
 
+const sameWords = (a: string | undefined, b: string | undefined) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+
+/**
+ * v392 FIX-PERF (DP2): the dates a group of roles spans, from its earliest readable start to its latest end (Present
+ * the latest), as the roles write them; null when no role's dates read.
+ */
+function groupSpan(roles: readonly Entry[], separator: string): string | null {
+  let start: { text: string; at: number } | null = null;
+  let end: { text: string; at: number } | null = null;
+  for (const role of roles) {
+    if (!isFieldShown('experience', role, 'period')) continue;
+    const startText = str(role.startDate).trim();
+    const from = parseResumeDate(startText);
+    if (from && from !== 'present') {
+      const at = monthIndex(from.year, from.month ?? 1);
+      if (!start || at < start.at) start = { text: startText, at };
+    }
+    const endText = str(role.endDate).trim();
+    const to = endText ? parseResumeDate(endText) : null;
+    if (to) {
+      const at = to === 'present' ? Number.POSITIVE_INFINITY : monthIndex(to.year, to.month ?? 12);
+      if (!end || at > end.at) end = { text: endText, at };
+    }
+  }
+  if (!start && !end) return null;
+  return dateRange(start?.text ?? '', end?.text ?? '', separator);
+}
+
+/**
+ * v392 TPL: marks each role whose employer is the one of the role before it (by the printed name, any case). v392
+ * FIX-PERF (DP2): a later role whose place is the one of the role above it says so (`samePlace`), and the first role of
+ * a group carries the employer's whole span (`span`) when it is not the role's own dates.
+ */
+function markContinuedRoles(entries: EntryView[], stored: readonly Entry[], context: Context): void {
+  const byId = new Map(stored.map((entry) => [entry.id ?? '', entry]));
+  let leader: EntryView | null = null;
+  let group: Entry[] = [];
+  const close = () => {
+    const first: EntryView | null = leader;
+    if (first && group.length > 1) {
+      const span = groupSpan(group, context.dateSeparator);
+      if (span && span !== first.date?.text) {
+        first.span = { path: first.date?.path ?? `${first.path}.period`, text: span, placeholder: '' };
+      }
+    }
+    leader = null;
+    group = [];
+  };
+  entries.forEach((entry, index) => {
+    const previous = entries[index - 1];
+    const company = entry.subtitle?.text.trim().toLowerCase();
+    const raw = byId.get(entry.id);
+    if (index > 0 && company && previous && sameWords(previous.subtitle?.text, company)) {
+      entry.continues = true;
+      if (sameWords(previous.location?.text, entry.location?.text)) entry.samePlace = true;
+      if (raw) group.push(raw);
+      return;
+    }
+    close();
+    leader = entry;
+    group = raw ? [raw] : [];
+  });
+  close();
+}
+
 /** Whether a static entry prints anything at all. */
 function printsSomething(entry: EntryView): boolean {
   return Boolean(
@@ -432,6 +534,7 @@ function entriesBody(kind: ToggleKind, base: string, list: unknown, context: Con
   const entries = stored.map((entry) => entryView(kind, base, entry, context, false));
   if (context.mode === 'static') {
     const printed = entries.filter(printsSomething);
+    if (context.groupRoles && kind === 'experience') markContinuedRoles(printed, stored, context);
     return printed.length > 0 ? { type: 'entries', entries: printed } : null;
   }
   if (entries.length === 0) {
@@ -490,14 +593,72 @@ function chipsBody(prop: 'softSkills' | 'interests', list: unknown, context: Con
   return context.mode === 'edit' ? { type: 'chips', chips: [{ path: `${prop}.0`, text: '', placeholder }] } : null;
 }
 
-/** The view of a document: everything a template draws, in `mode`. Pure; never throws on a normalized document. */
-export function resumeView(input: ResumeDocument, mode: ViewMode): ResumeView {
+/** v392 TPL: the most figures a header's row holds (the years of experience and four strengths). */
+export const HEADER_METRICS_MAX = 5;
+
+/** v392 TPL: a strength's title written "value — label" ("70% — fewer payout tickets"): a figure for the header. */
+const METRIC_TITLE = /^\s*(\S{1,12}?)\s+[\u2014\u2013]\s+(\S.{0,48}?)\s*$/u;
+
+/**
+ * v392 TPL: the employers of the printed experience, in its order, a run of roles at one employer once; null when there
+ * are fewer than two.
+ */
+function careerTrail(sections: readonly SectionView[]): string[] | null {
+  const experience = sections.find((section) => section.kind === 'experience');
+  if (!experience || experience.body.type !== 'entries') return null;
+  const trail: string[] = [];
+  for (const entry of experience.body.entries) {
+    const company = entry.subtitle?.text.trim() ?? '';
+    if (company && trail.at(-1)?.toLowerCase() !== company.toLowerCase()) trail.push(company);
+  }
+  return trail.length >= 2 ? trail : null;
+}
+
+/**
+ * v392 TPL: the figures of a header's row: the whole years of the experience whose dates print (overlaps counted once,
+ * a role that is still on counted to `now`), then each printed strength whose title is "value — label".
+ */
+function headerMetrics(document: ResumeDocument, sections: readonly SectionView[], now: Date, used: Set<string>): MetricView[] {
+  const metrics: MetricView[] = [];
+  if (sections.some((section) => section.kind === 'experience')) {
+    const dated = (document.experience ?? []).filter((entry) => isFieldShown('experience', entry, 'period'));
+    const years = Math.floor(monthsOf(rangesOfEntries(dated), now) / 12);
+    if (years >= 1) metrics.push({ value: `${years}+`, label: 'Years experience' });
+  }
+  const strengths = sections.find((section) => section.kind === 'strengths');
+  if (strengths?.body.type === 'entries') {
+    for (const entry of strengths.body.entries) {
+      if (metrics.length >= HEADER_METRICS_MAX) break;
+      const match = METRIC_TITLE.exec(entry.title?.text ?? '');
+      if (match && /\d/.test(match[1]!)) {
+        metrics.push({ value: match[1]!, label: match[2]! });
+        // v392 FIX-PERF (owner choice): the strengths that became figures.
+        used.add(entry.path);
+      }
+    }
+  }
+  return metrics.slice(0, HEADER_METRICS_MAX);
+}
+
+/**
+ * The view of a document: everything a template draws, in `mode`. Pure: a template's years of experience count a role
+ * that is still on to `now` (v392 FIX-PERF, DP6 L9: the caller's; today when it gives none, counted in UTC months as
+ * the PDF counts them); never throws on a normalized document.
+ */
+export function resumeView(input: ResumeDocument, mode: ViewMode, now: Date = new Date()): ResumeView {
   // Every entry has an id from here on (a legacy document's are positional), so every field has an address.
   const document = withPositionalEntryIds(input);
   const templateId = effectiveTemplateId(document);
   const spec = RESUME_TEMPLATES[templateId];
-  const context: Context = { mode, markup: document.markupVersion === 1, dateSeparator: spec.dateSeparator ?? ' - ' };
+  const context: Context = {
+    mode,
+    markup: document.markupVersion === 1,
+    dateSeparator: spec.dateSeparator ?? ' - ',
+    groupRoles: spec.groupRoles === true,
+  };
   const sections: SectionView[] = [];
+  // v392 TPL: the summary a template prints in its header, not as a section.
+  let headerSummary: RichView | null = null;
 
   for (const item of effectiveLayout(document)) {
     if (!item.enabled) continue;
@@ -521,6 +682,14 @@ export function resumeView(input: ResumeDocument, mode: ViewMode): ResumeView {
         const runs = runsOf(context, str(document.summary));
         const text = { path: 'summary', runs, placeholder: ph.summary };
         body = mode === 'edit' || hasRuns(runs) ? { type: 'summary', text } : null;
+        if (spec.header.summary) {
+          // v392 TPL: in the header; switched on and off as the section is. v392 FIX-PERF (DP3): still a section of the
+          // editor, marked `inHeader`, with no box of the columns.
+          if (!body) continue;
+          headerSummary = text;
+          sections.push({ ref: item.ref, kind: ref.kind, column, heading, options, body, perRow: 1, inHeader: true });
+          continue;
+        }
       } else if (kind === 'skills') {
         body = skillsBody(document, options, context);
       } else if (kind === 'softSkills' || kind === 'interests') {
@@ -534,12 +703,33 @@ export function resumeView(input: ResumeDocument, mode: ViewMode): ResumeView {
     sections.push({ ref: item.ref, kind: ref.kind, column, heading, options, body, perRow });
   }
 
+  const header = headerView(document, spec, context);
+  // v392 TPL: what a template prints in its header besides the name, the title and the contacts.
+  if (headerSummary) header.summary = headerSummary;
+  // v392 FIX-PERF (DP6 L4): the side column's contacts under the person's own title.
+  if (spec.header.contactsAt === 'side' && document.header?.contactsTitle) header.contactsTitle = document.header.contactsTitle;
+  const trail = spec.header.careerTrail ? careerTrail(sections) : null;
+  if (trail) header.trail = trail;
+  const usedStrengths = new Set<string>();
+  const metrics = spec.header.metrics ? headerMetrics(document, sections, now, usedStrengths) : [];
+  if (metrics.length > 0) header.metrics = metrics;
+  // v392 FIX-PERF (owner choice): a strength that became a figure of the header is not printed again under Strengths.
+  if (mode === 'static' && usedStrengths.size > 0) {
+    const at = sections.findIndex((section) => section.kind === 'strengths');
+    const strengths = sections[at];
+    if (strengths && strengths.body.type === 'entries') {
+      const rest = strengths.body.entries.filter((entry) => !usedStrengths.has(entry.path));
+      if (rest.length === 0) sections.splice(at, 1);
+      else sections[at] = { ...strengths, body: { type: 'entries', entries: rest } };
+    }
+  }
+
   return {
     mode,
     templateId,
     spec,
     design: resolveDesign(document.design, spec),
-    header: headerView(document, spec, context),
+    header,
     sections,
   };
 }

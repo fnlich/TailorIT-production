@@ -8,8 +8,8 @@ const OPTIONS: SelectOption<ResumeTemplateId>[] = RESUME_TEMPLATE_IDS.map((id) =
 
 /**
  * The Upload dialog's "Template for the copy" (one file) or "Template for the copies" (several), under "Make an
- * editable copy with AI" while it is ticked: the editor's ten templates, by name. Each copy is a resume of the editor
- * on the template picked, and prints every section it has.
+ * editable copy with AI" while it is ticked: the editor's fifteen templates, by name. Each copy is a resume of the
+ * editor on the template picked, and prints every section it has.
  */
 export function CopyTemplateField({
   several,

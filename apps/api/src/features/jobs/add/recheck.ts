@@ -8,6 +8,7 @@ import { approvedJobsDue, isApprovedJob, settleApprovedRecheck } from './approve
 import { readPageToSharedJob } from './page';
 import { queueJobLinks } from './queue';
 import { verdictOf } from './verdict'; // v37 CLOSED (C1)
+import { afterRecheckRead, recheckCareerEmbedded } from './embedded-recheck'; // v392 EMBED (E5-b)
 
 // v31 LINK2 (21-jobs-from-links.md §10; the coordinator's decision of 2026-11-17): a job TailorIT read from its own
 // page when it was added (its host's career-site source, made disabled for Add job) is read again every
@@ -83,8 +84,11 @@ export async function settleRecheckRead(deps: AppDeps, jobId: number, url: strin
   // v32 FIX-API (SB-4): an admin's approval of captured words, read again (approved.ts).
   if (await isApprovedJob(deps, jobId)) return { state: await settleApprovedRecheck(deps, jobId, url) };
   const link = await addedPageLink(deps, jobId);
-  if (!link) return { state: 'unreadable' };
+  // v392 EMBED (SP v392 PLAN E5-b 3): a career-site run's job whose page names an embedded board's posting, read through
+  // that board (queued once by embedded-apply-pass.ts); any other job with no Add-job page link as before.
+  if (!link) return (await recheckCareerEmbedded(deps, jobId, url)) ?? { state: 'unreadable' };
   const read = await readPageToSharedJob(deps, url);
+  await afterRecheckRead(deps, jobId, read); // v392 EMBED (E5-b 2): its forced manual queue rows, once its Apply link opens
   const at = nowIso(deps);
   if (read.kind === 'closed') {
     await deps.db.tx(

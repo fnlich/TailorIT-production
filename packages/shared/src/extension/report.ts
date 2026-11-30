@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AI_USAGE_CONTRACT_SCHEMAS, AI_USAGE_ROUTES } from './ai-usage'; // v392 TWEB
 
 // v391 AUTO (SP v391 PLAN X-a, X-b, X-h): the extension's automatic job adds. When a page the person opens is a job
 // posting TailorIT can read from its platform (./postings.ts names those addresses), the extension's worker sends its
@@ -36,9 +37,13 @@ export type AutofillJobReportResponse = z.infer<typeof AutofillJobReportResponse
 export const EXTENSION_CONTRACT_SCHEMAS = {
   AutofillJobReportRequest: AutofillJobReportRequestSchema,
   AutofillJobReportResponse: AutofillJobReportResponseSchema,
+  ...AI_USAGE_CONTRACT_SCHEMAS, // v392 TWEB: GET /api/autofill/ai/usage (./ai-usage.ts)
 } as const;
 
-/** The routes this folder adds (contract.json `routes`): the extension's token alone, with scope jobs:add. */
+/**
+ * The routes this folder adds (contract.json `routes`): the extension's token alone; the report with scope jobs:add,
+ * v392 TWEB: the AI usage with any scope (`scope: null`; ./ai-usage.ts).
+ */
 export const EXTENSION_ROUTES = [
   {
     method: 'POST',
@@ -50,4 +55,5 @@ export const EXTENSION_ROUTES = [
     accepted: 202,
     response: 'AutofillJobReportResponse',
   },
+  ...AI_USAGE_ROUTES, // v392 TWEB
 ] as const;

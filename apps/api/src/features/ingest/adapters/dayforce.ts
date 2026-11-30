@@ -403,11 +403,7 @@ export const dayforceAdapter = defineAdapter({
   // servers the feed's read is sent on to (getJsonOneRedirect holds the one hop to DAYFORCE_REGIONAL_HOST; this list's
   // notation has no pattern for a label's end).
   hosts: [DAYFORCE_HOST, DAYFORCE_FEED_HOST, '*.dayforcehcm.com'],
-  // The pages robots.txt governs: a job's page on jobs.dayforcehcm.com (the feed is the platform's API: no robots.txt).
-  robotsPaths(source) {
-    const site = dayforceSiteOfConfig(source.config);
-    return site ? [new URL(dayforcePostingUrl({ locale: null, namespace: site.company, portal: site.site, id: '0' })).pathname] : [];
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, 'feed_read');
     const site = dayforceSourceSite(source.config);

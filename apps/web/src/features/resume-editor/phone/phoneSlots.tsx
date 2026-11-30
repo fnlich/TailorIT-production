@@ -68,7 +68,9 @@ function PhonePhoto({ photoId, shape, className }: PhotoSlotProps) {
 
 export const PHONE_SLOTS: Slots = {
   mode: 'edit',
-  links: true,
+  // v392 FIX-PERF (DP5): the phone's page never draws a link a tap could follow out of the editor (a contact, a
+  // project's address); every part is edited through its sheet.
+  links: false,
   Text: PhoneText,
   RichText: PhoneRichText,
   Level: PhoneLevel,

@@ -22,8 +22,10 @@ import { SOURCE_KINDS, type AdapterContext, type FetchResult, type SourceAdapter
 //
 // v30 S1-API: an adapter that reads an outside host also says which paths a run of a source reads (`robotsPaths`):
 // the worker judges each source's robots_status by them (scheduler.ts refreshRobotsStatuses), and a source whose
-// adapter names none is never scheduled (12 §1 test 2: robots.txt for every keyless read). A listing that can answer
-// a conditional GET sends the source's validators (conditionalOf) and answers `notModified` on a 304.
+// adapter names none is never scheduled (12 §1 test 2: robots.txt for every keyless read). v392 ROBOTS2 (SP v392 PLAN
+// R-c): only a company's site's adapters name them (career sites, Bullhorn's portals, the feeds): a board kind on a job
+// platform's own hosts names none, its sources' verdict `not_applicable` (sources.ts NO_ROBOTS_KINDS). A listing that can
+// answer a conditional GET sends the source's validators (conditionalOf) and answers `notModified` on a 304.
 
 /**
  * How an adapter reaches its postings: `api` a board's public JSON or XML API; `page` a page's HTML (JSON-LD,

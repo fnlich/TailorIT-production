@@ -82,7 +82,9 @@ const isFieldKind = (kind: AddableKind): boolean => (FIELD_KINDS as readonly str
  * (sources.ts feedNote, its numbers from the constants: v30 FIX-WEB, REQ-7). v30 FIX-WEB (REQ-5): a career site added
  * by hand is the same: no Test (the site reader waits for its switch and the identity).
  */
-const FEED_KINDS: readonly AddableKind[] = ['usajobs', 'himalayas', 'jobicy', 'career_site', 'workday_site', ...FIELD_KINDS]; // v35 OPSWEB: Workday too; v37 BOARDS: BambooHR, iCIMS; v38 FRAME: every field kind
+// v392 WDLIST (SP v392 PLAN W-e): a Workday career site has its Test again (page 1 of its job list: one request, with
+// BOT_USER_AGENT; the API says so while it is a placeholder).
+const FEED_KINDS: readonly AddableKind[] = ['usajobs', 'himalayas', 'jobicy', 'career_site', ...FIELD_KINDS]; // v37 BOARDS: BambooHR, iCIMS; v38 FRAME: every field kind
 
 /** v37 BOARDS: the API's field of each kind whose words go under its own field (not twice in a notice). */
 const FIELD_OF: Partial<Record<AddableKind, string>> = {
@@ -132,6 +134,8 @@ interface TestOutcome {
   ok: boolean;
   message: string;
   samples: string[];
+  /** v392 WDLIST: Workday's list stops at 2,000 (the board's list warning). */
+  warning?: string;
 }
 
 /** "Add source": pick the kind, fill in the board (or the lake path), test it without saving, then add it. */
@@ -191,7 +195,7 @@ export function AddSourceDialog({
       if (kind === 'seed') return { ok: true, message: 'The demo set needs no test.', samples: [] };
       const body = bodyOf(kind, draft);
       const answer = await testSource({ kind, config: body.config });
-      return { ok: answer.ok, message: answer.message, samples: answer.samples };
+      return { ok: answer.ok, message: answer.message, samples: answer.samples, ...(answer.warning ? { warning: answer.warning } : {}) }; // v392 WDLIST
     },
     onSuccess: (answer) => {
       setOutcome(answer);
@@ -265,7 +269,7 @@ export function AddSourceDialog({
           (kind === 'seed'
             ? 'About 120 fictional postings from 15 made-up companies, dated from today.'
             : kind === 'workday_site' // v35 OPSWEB (PLAN H7)
-              ? "Reads the site's postings on its schedule, one request at a time, once BOT_USER_AGENT is set and its robots.txt allows it."
+              ? "Reads the site's postings on its schedule, one request at a time, once BOT_USER_AGENT is set." /* v392 ROBOTS2 (R-g) */
               : field // v37 BOARDS (PLAN B1, I2); v38 FRAME: the field kind's descriptor's
                 ? field.help
                 : 'Where TailorIT should read jobs from.')
@@ -407,8 +411,14 @@ export function AddSourceDialog({
           <Checkbox checked={turnOn} onCheckedChange={(checked) => setTurnOn(checked)} label="Turn on now" className="min-h-11 sm:min-h-0" />
 
           {outcome && (
-            <Notice tone={outcome.ok ? 'success' : 'error'} title={outcome.ok ? 'It works' : 'That did not work'}>
+            // v392 WDLIST (SP v392 PLAN W-d): a list with a warning (Workday's stops at 2,000) works, in the warning's tone.
+            <Notice tone={!outcome.ok ? 'error' : outcome.warning ? 'warning' : 'success'} title={outcome.ok ? 'It works' : 'That did not work'}>
               <p>{outcome.message}</p>
+              {outcome.ok && outcome.warning && (
+                <p className="mt-1" data-add-source-test-warning="">
+                  {outcome.warning}
+                </p>
+              )}
               {outcome.samples.length > 0 && (
                 <ul className="mt-1 list-disc pl-5">
                   {outcome.samples.map((sample) => (

@@ -236,14 +236,7 @@ export const adpAdapter = defineAdapter({
   label: 'ADP Workforce Now career center',
   access: 'api',
   hosts: [ADP_HOST],
-  robotsPaths(source) {
-    try {
-      adpCenterOfSource(source.config);
-      return ['/mascsr/default/careercenter/public/events/staffing/v1/job-requisitions'];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const center = adpCenterOfSource(source.config);

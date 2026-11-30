@@ -287,6 +287,11 @@ export interface HeaderTools {
   photo: { present: boolean; shape: HeaderPhotoShape } | null;
   /** The years of experience (not printed); null when none are given. */
   years: number | null;
+  /**
+   * v392 FIX-PERF (DP3): on a template that prints the summary in its header (Midnight), whether the Summary section is
+   * on (Show "Summary" switches the section); null elsewhere.
+   */
+  summary: { shown: boolean; name: string } | null;
 }
 
 export function headerTools(document: ResumeDocument): HeaderTools {
@@ -297,5 +302,8 @@ export function headerTools(document: ResumeDocument): HeaderTools {
     uppercaseName: view.header.uppercaseName,
     photo: view.spec.supportsPhoto ? { present: Boolean(photo), shape: photo?.shape ?? 'round' } : null,
     years: document.totalYearsExperience ?? null,
+    summary: view.spec.header.summary
+      ? { shown: view.sections.some((section) => section.kind === 'summary' && section.inHeader === true), name: sectionName(document, 'summary') }
+      : null,
   };
 }

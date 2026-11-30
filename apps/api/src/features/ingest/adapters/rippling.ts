@@ -229,14 +229,7 @@ export const ripplingAdapter = defineAdapter({
   label: 'Rippling job board',
   access: 'api',
   hosts: [RIPPLING_ATS_HOST, RIPPLING_API_HOST],
-  robotsPaths(source) {
-    try {
-      const board = encodeURIComponent(ripplingBoardOf(source.config));
-      return [`/api/v2/board/${board}/jobs`, `/${board}/jobs`];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const board = ripplingBoardOf(source.config);

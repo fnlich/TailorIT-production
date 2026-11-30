@@ -1,7 +1,7 @@
 // @jsxRuntime automatic
 // @jsxImportSource react
 import { Fragment } from 'react';
-import type { ContactView, ResumeView } from '../../model/view';
+import type { ContactView, ResumeView, TextView } from '../../model/view';
 import { useSlots } from '../../slots';
 import { CONTACT_ICONS } from '../icons';
 
@@ -10,7 +10,8 @@ import { CONTACT_ICONS } from '../icons';
 // the template's own separator) between them; and, when it lists them in lines, in which order and on which line. A
 // contact that is a link is an <a> around its text; the editor stops the click and edits instead.
 
-function ContactText({ contact }: { contact: ContactView }) {
+// v392 TPL: exported, with the contacts' items and lines below, for the templates' own headers.
+export function ContactText({ contact }: { contact: ContactView }) {
   const { Text, links } = useSlots();
   const text = <Text field={contact} />;
   if (!contact.href) return text;
@@ -24,7 +25,7 @@ function ContactText({ contact }: { contact: ContactView }) {
 }
 
 /** The contacts of one line, with the template's separator between them when it prints separators. */
-function ContactItems({ view, contacts }: { view: ResumeView; contacts: readonly ContactView[] }) {
+export function ContactItems({ view, contacts }: { view: ResumeView; contacts: readonly ContactView[] }) {
   const style = view.spec.header.contact;
   const separator = view.spec.header.separator ?? ' | ';
   return contacts.map((contact, index) => {
@@ -41,7 +42,7 @@ function ContactItems({ view, contacts }: { view: ResumeView; contacts: readonly
   });
 }
 
-function Contacts({ view }: { view: ResumeView }) {
+export function Contacts({ view }: { view: ResumeView }) {
   const style = view.spec.header.contact;
   const contacts = view.header.contacts;
   if (contacts.length === 0) return null;
@@ -77,5 +78,23 @@ export function Header({ view }: { view: ResumeView }) {
       </div>
       {photo ? <Photo photoId={photo.photoId} shape={photo.shape} className="rt-header-photo" /> : null}
     </header>
+  );
+}
+
+/**
+ * v392 TPL: the contact details at the top of the side column (`header.contactsAt: 'side'`), under their title, one
+ * to a line. v392 FIX-PERF (DP6 L4): the title is a field of the header ("Contact" until the person renames it).
+ */
+export function SideContacts({ view, title, contacts }: { view: ResumeView; title: TextView; contacts: readonly ContactView[] }) {
+  const { Text } = useSlots();
+  return (
+    <div className="rt-side-contacts">
+      <div className="rt-heading">
+        <Text field={title} as="h2" className="rt-heading-text" />
+      </div>
+      <div className="rt-contacts" data-style={view.spec.header.contact}>
+        <ContactItems view={view} contacts={contacts} />
+      </div>
+    </div>
   );
 }

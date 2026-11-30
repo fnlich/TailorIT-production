@@ -15,6 +15,7 @@ import {
 import { normalizeDesign } from './design';
 import {
   DEFAULT_TECHNICAL_SKILLS_LAYOUT,
+  HEADER_CONTACTS_TITLE_MAX,
   HEADER_PHOTO_ID_PATTERN,
   HEADER_PHOTO_SHAPES,
   TECHNICAL_SKILLS_LAYOUTS,
@@ -502,10 +503,15 @@ function normalizeHeader(value: unknown, stored?: ResumeHeader): ResumeHeader | 
         ? undefined
         : stored?.uppercaseName;
   const photo = source.photo === null ? undefined : (readPhoto(source.photo, stored?.photo) ?? readPhoto(stored?.photo));
+  // v392 FIX-PERF (DP6 L4): one line, at most the cap; empty (or null) clears it back to the template's own word.
+  const titleSource =
+    typeof source.contactsTitle === 'string' ? source.contactsTitle : source.contactsTitle === null ? '' : stored?.contactsTitle;
+  const contactsTitle = (titleSource ?? '').replace(/\s+/g, ' ').trim().slice(0, HEADER_CONTACTS_TITLE_MAX).trim();
   return {
     hidden: HEADER_FIELDS.filter((field) => hidden.includes(field)),
     ...(uppercaseName !== undefined ? { uppercaseName } : {}),
     ...(photo ? { photo } : {}),
+    ...(contactsTitle ? { contactsTitle } : {}),
   };
 }
 

@@ -156,14 +156,7 @@ export const jobviteAdapter = defineAdapter({
   label: 'Jobvite company',
   access: 'page',
   hosts: [JOBVITE_HOST],
-  robotsPaths(source) {
-    try {
-      const company = jobviteCompanyOf(source.config);
-      return [`/${company}/jobs`, `/${company}/job/`];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const company = jobviteCompanyOf(source.config);

@@ -36,11 +36,24 @@ export interface ResumeCanvasProps {
   onPlan?: (plan: PagePlan, heights: Readonly<Record<string, number>>) => void;
   /** More page CSS (the editable fields' placeholders and focus). */
   extraCss?: string;
+  /**
+   * v392 FIX-PERF: a picture that never changes (a template's thumbnail of the sample): it reads its boxes after each
+   * drawing and once the fonts are in, and keeps no ResizeObserver on them.
+   */
+  still?: boolean;
 }
 
 /** Drawn again only when one of its props changes (a keystroke the workspace defers leaves them all the same). */
-export const ResumeCanvas = memo(function ResumeCanvas({ document, mode, slots, onPageCount, onPlan, extraCss = '' }: ResumeCanvasProps) {
-  const { layout, plan, rootRef, heightsNow } = useResumeLayout(document, mode);
+export const ResumeCanvas = memo(function ResumeCanvas({
+  document,
+  mode,
+  slots,
+  onPageCount,
+  onPlan,
+  extraCss = '',
+  still = false,
+}: ResumeCanvasProps) {
+  const { layout, plan, rootRef, heightsNow } = useResumeLayout(document, mode, { still });
   const frame = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
   const pageWidth = layout.geometry.pageWidth;

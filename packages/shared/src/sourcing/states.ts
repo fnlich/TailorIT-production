@@ -31,7 +31,7 @@ export const JOB_SOURCE_ROBOTS_LABEL: Record<JobSourceRobotsStatus, string> = {
   unchecked: 'Not checked',
   allowed: 'Allowed',
   disallowed: 'Disallowed',
-  not_applicable: 'Not applied (job platform API)', // v391 ROBOTS (SP v391 PLAN R0, R-e): was "Not needed (keyed API)"
+  not_applicable: 'Not applied (job platform)', // v391 ROBOTS: was "Not needed (keyed API)"; v392 ROBOTS2 (SP v392 PLAN R-g): every platform
   error: 'Could not be read',
 };
 

@@ -218,14 +218,7 @@ export const ukgReadyAdapter = defineAdapter({
   access: 'api',
   hosts: ['*.entertimeonline.com', '*.saashr.com'],
   // The list and a job's details (API requests: the careers page itself is never read).
-  robotsPaths(source) {
-    try {
-      const site = ukgReadySiteOfSource(source.config);
-      return [`${companyPath(site)}?offset=1&size=${UKGREADY_PAGE_SIZE}&sort=desc&lang=en-US`, `${companyPath(site)}/0?showMap=1&lang=en-US`];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const site = ukgReadySiteOfSource(source.config);

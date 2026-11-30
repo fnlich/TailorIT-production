@@ -17,6 +17,7 @@ import {
 import { SAMPLE_RESUME, THUMBNAIL_SLOTS, sampleResumeFor } from '@tailorit/resume-templates';
 import { GENERAL_FAMILY_ID, roleArchetypeOf, suggestedTemplatesFor, templatesInFieldOrder, type RoleArchetype } from '@tailorit/shared/roles';
 import { Badge } from '@/components/ui/Badge';
+import { HelpTip } from '@/components/ui/HelpTip';
 import { useMyField } from '../../roles/hooks'; // v33 ROLES
 import { EditorBar } from '@/components/shell/EditorBar';
 import { PAGE_GUTTER } from '@/components/shell/layout';
@@ -34,10 +35,10 @@ import { LimitNotice } from '@/components/limits'; // v20 P8
 import { useResumeLimitGate } from '../../documents/resumes/resumeLimit'; // v20 P8
 import { StatusLine } from '../../documents/core/StatusLine';
 
-// The first step of a new resume (Enhancv's template picker): the ten templates, the newest first, each showing the
-// sample person as it would print, its name and what it is for. v33 ROLES: with a field known (the person's, from
-// their default resume), the templates suggested for it come first, marked, drawn with a sample person of that kind of
-// work. Picking one opens a blank page on it. "Import existing
+// The first step of a new resume (Enhancv's template picker): the fifteen templates, the owner's designs first, each
+// showing the sample person as it would print, its name and what it is for. v33 ROLES: with a field known (the
+// person's, from their default resume), the templates suggested for it come first, marked, drawn with a sample person
+// of that kind of work. Picking one opens a blank page on it. "Import existing
 // resume" starts from a resume instead: a PDF the AI reads into a new resume on the default template, or a JSON file
 // downloaded from TailorIT (one resume opens; several are listed with the resumes).
 
@@ -58,7 +59,7 @@ function TemplateCard({
   );
   const page = PAGE_SIZES.letter;
   const descriptionId = useId();
-  return (
+  const card = (
     <Link
       href={newResumeHref(templateId)}
       aria-describedby={descriptionId}
@@ -87,6 +88,16 @@ function TemplateCard({
         </span>
       </div>
     </Link>
+  );
+  if (!spec.tip) return card;
+  // v392 FIX-PERF (owner choice): a template's "?" beside its name (outside the link: a button is never inside one).
+  return (
+    <div className="relative flex flex-col">
+      {card}
+      <span className="absolute right-0 bottom-0">
+        <HelpTip label={spec.name}>{spec.tip}</HelpTip>
+      </span>
+    </div>
   );
 }
 

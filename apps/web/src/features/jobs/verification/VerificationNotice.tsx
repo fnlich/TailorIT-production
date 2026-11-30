@@ -44,10 +44,12 @@ export function VerificationNotice({
   // JOBS (PLAN J7): for admins only.
   if (verification?.state === 'admin_approved') return admin ? <ApprovedJobBadge className={className} /> : null;
   if (verification?.state !== 'private_unverified') return null;
-  const why = reasonText(verification.reason, t);
   const title = t('LABEL_JOB_FROM_BROWSER');
   // v38 FIX-APP (REVIEW38-ux L3): a site TailorIT never reads: the job stays its adder's (no "until verified", no Retry).
   const never = isNeverRead(verification.reason, url);
+  // v392 ROBOTS2 (SP v392 PLAN R-f): a never-read platform with no job data (ClearCompany's `no_posting`) has no second
+  // line ("couldn't find a job on this page" is not what happened: the first line says it).
+  const why = never && verification.reason === 'no_posting' ? null : reasonText(verification.reason, t);
   return (
     <span className={clsx('inline-flex flex-wrap items-center gap-1.5', className)} data-private-state="">
       <span className="inline-flex items-center gap-1">

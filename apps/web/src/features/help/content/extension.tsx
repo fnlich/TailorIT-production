@@ -18,9 +18,12 @@ function Install() {
         browser&apos;s extensions page, Developer mode, Load unpacked).
       </P>
       <Steps>
+        {/* v392 TWEB (SP v392 PLAN X-2): the extension's GO and Connect buttons open that page on its Connect step. v392
+            FIX-T (SP v392 FIXES-392 DT4; REVIEW392-ux L5): the options page's button by its name. */}
         <li>
-          Load the extension, then choose <Ui>Connect the extension</Ui> on that page (or connect from the extension&apos;s
-          options page).
+          Load the extension, then choose <Ui>Connect the extension</Ui> on that page. The extension&apos;s set-up{' '}
+          <Ui>GO</Ui> and its options page&apos;s <Ui>Connect to TailorIT</Ui> open that page in a new tab on this step, ready
+          for your one press.
         </li>
         <li>
           Choose what this browser may do: read and change your work authorization and self-identification answers (ticked
@@ -49,9 +52,12 @@ function Fill() {
       </li>
       <li>On a job page it can add the job to TailorIT and save it to your Job Tracker.</li>
       {/* v391 FIX-U (SP v391 FIXES-391 D9, ux-L2): the extension's automatic add (the owner's v3.9.1 request), and how to stop it. */}
+      {/* v392 FIX-T (DT4; REVIEW392-ux L5): and a careers page's embedded posting (the extension's disclosure 19). */}
       <li>
         When you open a job posting on a platform TailorIT reads, the extension sends its address so TailorIT adds the job to
-        Jobs for everyone (not to your Job Tracker). Turn it off in the extension&apos;s options (<Ui>Job postings</Ui>).
+        Jobs for everyone (not to your Job Tracker). On a company&apos;s careers page that shows a Greenhouse or Ashby job
+        board&apos;s posting, it sends that posting&apos;s board address, never the careers page&apos;s. Turn it off in the
+        extension&apos;s options (<Ui>Job postings</Ui>).
       </li>
       <li>With your permission it signs in to job sites with the sign-in you saved in Autofill › Job-site sign-in.</li>
     </Bullets>

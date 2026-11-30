@@ -396,6 +396,18 @@ export interface FetchResult {
    * none failed and none due left for later: it succeeded, not partial.
    */
   readAll?: boolean;
+  // v392 WDLIST (SP v392 PLAN W-d, W-e)
+  /**
+   * The board's own count of its open postings, when its list names one (a Workday list's `total`, from its page 1): a
+   * listing-only read (Admin › Sources › Test, discovery's check) reads one page and answers this beside its postings.
+   */
+  listTotal?: number | null;
+  /**
+   * A warning about the board's list for an admin (the owner's: Workday's list stops at 2,000): the run's log has it
+   * already; Test shows it and discovery logs it.
+   */
+  warning?: string | null;
+  // end v392 WDLIST
 }
 
 export interface AdapterContext {

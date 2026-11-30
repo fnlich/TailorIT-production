@@ -1,6 +1,7 @@
 'use client';
 
 import { PuzzlePieceIcon } from '@phosphor-icons/react/PuzzlePiece';
+import { CaretRightIcon } from '@/components/ui/icons'; // v392 TWEB
 import type { AutofillTokenItem, AutofillTokenList } from '@tailorit/shared/autofill';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -28,9 +29,14 @@ const CONNECTION_POLL_MS = 3_000;
 
 /**
  * Settings › Autofill › Extension: connect the TailorIT extension in this browser, and see or disconnect the browsers
- * it is connected in. The extension's options page opens it with `connect=1` (which only focuses the button) and a
- * one-time pairing `state`: the code made by "Connect the extension" then goes straight to the extension, and only
- * when that fails is it shown for the person to type.
+ * it is connected in. The extension opens it with `connect=1` and a one-time pairing `state` (its set-up GO, its panel's
+ * and its options page's Connect): the code made by "Connect the extension" then goes straight to the extension, and
+ * only when that fails is it shown for the person to type.
+ *
+ * v392 TWEB (SP v392 PLAN X-2; DECISIONS-ext E-3): `connect=1` opens straight to the Connect step: the button scrolled
+ * into view and focused, the explanatory text (the install steps) folded for this visit. The person's ONE press stays:
+ * a page load never pairs, mints a code or grants scopes (nothing is sent until "Connect the extension" is pressed;
+ * its boxes are the person's consent to what the connection may do, and the page shows whose account it is).
  */
 export function ExtensionTab({
   pairingState,
@@ -43,6 +49,7 @@ export function ExtensionTab({
 }: {
   /** The extension's pairing state from the page's address (already checked), or null. */
   pairingState: string | null;
+  /** `connect=1`: open on the Connect step (v392 TWEB: in view, focused, the install steps folded). Never a press. */
   focusConnect: boolean;
   /** The box for the sensitive answers: the page holds it, so a visit to the Profile tab keeps the choice. */
   includeSensitive: boolean;
@@ -69,8 +76,15 @@ export function ExtensionTab({
   });
   const connectedWithCode = offer !== null && hasNewConnection(connections.data, offer);
 
+  // v392 TWEB (PLAN X-2): the Connect step as the tab opens with connect=1: the button in view, then focused (only
+  // focused: the press stays the person's). The fold is kept for the visit: the address drops connect once the state is
+  // used, and the tab opens as usual next time (switching tabs drops it too).
+  const [connectStep] = useState(focusConnect);
   useEffect(() => {
-    if (focusConnect) connectButton.current?.focus();
+    if (!focusConnect) return;
+    const button = connectButton.current;
+    button?.scrollIntoView({ block: 'nearest' });
+    button?.focus({ preventScroll: true });
   }, [focusConnect]);
 
   // The code dialog closes as the new connection appears; say so once for that code. The sign-in box goes back to
@@ -146,7 +160,8 @@ export function ExtensionTab({
               Sign-in Auto may type your saved password or create an account with it, asked for each connection.
             </HelpTip>
           </span>
-          <Button ref={connectButton} loading={connect.isPending} onClick={() => connect.mutate()}>
+          {/* v392 FIX-T (SP v392 FIXES-392 DT6; REVIEW392-ux L10): a 44 px target on a phone. */}
+          <Button ref={connectButton} className="max-sm:min-h-11" loading={connect.isPending} onClick={() => connect.mutate()}>
             Connect the extension
           </Button>
         </div>
@@ -182,7 +197,7 @@ export function ExtensionTab({
               variant="dashed"
               size="md"
             />
-            <InstallSteps />
+            <InstallSteps folded={connectStep} /* v392 TWEB */ />
           </div>
         ) : (
           <ul className="flex flex-col divide-y divide-border" aria-label="Connected browsers">
@@ -276,26 +291,43 @@ function ConnectionRow({ item, now, onDisconnect }: { item: AutofillTokenItem; n
   );
 }
 
-/** "Load unpacked", until the extension is published. */
-function InstallSteps() {
+/**
+ * "Load unpacked", until the extension is published. v392 TWEB (PLAN X-2): folded (a closed disclosure) when the
+ * extension itself opened the page (connect=1): it is installed, and the Connect step comes first.
+ */
+function InstallSteps({ folded }: { folded: boolean }) {
+  const steps = (
+    <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
+      <li>
+        Build it: run <code className="font-mono text-[13px] text-foreground">npm run build</code> in the TailorIT-autofill
+        folder.
+      </li>
+      <li>
+        Open <code className="font-mono text-[13px] text-foreground">chrome://extensions</code> (or{' '}
+        <code className="font-mono text-[13px] text-foreground">edge://extensions</code>) and turn on Developer mode.
+      </li>
+      <li>
+        Choose Load unpacked and pick its <code className="font-mono text-[13px] text-foreground">.output/chrome-mv3</code>{' '}
+        folder (<code className="font-mono text-[13px] text-foreground">.output/edge-mv3</code> for Edge).
+      </li>
+      <li>Connect it with the button above, or from the extension&apos;s options page.</li>
+    </ol>
+  );
+  if (folded) {
+    return (
+      <details className="group rounded-control bg-surface-low text-sm leading-5 text-foreground" data-install-steps="folded">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-control px-4 font-semibold select-none sm:min-h-10 [&::-webkit-details-marker]:hidden">
+          <CaretRightIcon size={14} aria-hidden className="shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+          Install the extension
+        </summary>
+        <div className="px-4 pb-3.5">{steps}</div>
+      </details>
+    );
+  }
   return (
-    <div className="rounded-control bg-surface-low px-4 py-3.5 text-sm leading-5 text-foreground">
+    <div className="rounded-control bg-surface-low px-4 py-3.5 text-sm leading-5 text-foreground" data-install-steps="open">
       <p className="font-semibold">Install the extension</p>
-      <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
-        <li>
-          Build it: run <code className="font-mono text-[13px] text-foreground">npm run build</code> in the TailorIT-autofill
-          folder.
-        </li>
-        <li>
-          Open <code className="font-mono text-[13px] text-foreground">chrome://extensions</code> (or{' '}
-          <code className="font-mono text-[13px] text-foreground">edge://extensions</code>) and turn on Developer mode.
-        </li>
-        <li>
-          Choose Load unpacked and pick its <code className="font-mono text-[13px] text-foreground">.output/chrome-mv3</code>{' '}
-          folder (<code className="font-mono text-[13px] text-foreground">.output/edge-mv3</code> for Edge).
-        </li>
-        <li>Connect it with the button above, or from the extension&apos;s options page.</li>
-      </ol>
+      {steps}
     </div>
   );
 }

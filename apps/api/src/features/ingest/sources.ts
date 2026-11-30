@@ -11,8 +11,10 @@ import {
   JOB_SOURCE_RUNNABLE_TERMS, // v37 INT-B
   JOB_SOURCE_TERMS_LABEL, // v37 FIX-37B
   JobSourceRunSchema,
+  PLATFORM_HOST_PATTERN, // v392 ROBOTS2 (R-d)
   SHEET_SOURCE_LABEL,
   SheetSourceConfigSchema,
+  WORKDAY_LIST_STOPS_AT, // v392 FIX-T (DT3)
   type AdminRunSource,
   type AdminRunSources,
   type AdminRunsQuery,
@@ -300,8 +302,9 @@ export const termsParams = (status: string | null | undefined): { status: string
 /**
  * Kinds that read no outside host: robots.txt does not apply (12 §1: keyed APIs are `not_applicable` too). v38 FRAME: and
  * every board kind whose descriptor says so (Workday's one-posting kind: each posting's read asks its tenant's robots.txt).
- * v391 ROBOTS (SP v391 PLAN R0, R-e): and every kind that reads its API alone (boards/index.ts BOARD_NO_ROBOTS_KINDS):
- * TailorIT requests a platform's job data API without its robots.txt (a kind that reads pages too keeps its verdict).
+ * v391 ROBOTS (SP v391 PLAN R0, R-e): and every kind that reads its API alone (boards/index.ts BOARD_NO_ROBOTS_KINDS).
+ * v392 ROBOTS2 (SP v392 PLAN R-c): every board kind on a job platform's own hosts (BOARD_NO_ROBOTS_KINDS): no read of
+ * theirs asks robots.txt, so a source of theirs is never held for a verdict (`unchecked`, `disallowed`, `error`).
  */
 export const NO_ROBOTS_KINDS: readonly string[] = [
   'ft_lake',
@@ -373,6 +376,9 @@ export interface EnablingAdmin {
  * turn), so Admin › Hosts holds a real lane row (Hold works on it) from the turn-on. The tenant's own row stays (its
  * holds and backoff are its own). v37 INT-2b (E1): every registered lane alike (laneSql / onLaneSql over the turned-on
  * hosts: Workday's, BambooHR's, iCIMS's), one row per lane key.
+ * v392 ROBOTS2 (SP v392 PLAN R-c, R-d): a job platform's source turned on has no robots.txt verdict (`not_applicable`,
+ * NO_ROBOTS_KINDS: never held for `unchecked`), and its host's new row takes no Crawl-delay (no platform's robots.txt is
+ * asked: the pace alone).
  */
 /**
  * v39 FIX-P (REVIEW39-beh L4): the lanes of the board kinds whose sources' host is their company's own site
@@ -395,6 +401,7 @@ export async function enableSources(
     `WITH turned AS (
        UPDATE job_sources SET enabled = true, enabled_at = CAST(@now AS timestamptz), enabled_by = @by, updated_at = CAST(@now AS timestamptz),
          config = CASE WHEN kind = 'career_site' THEN config - 'addedBy' ELSE config END,
+         robots_status = CASE WHEN kind = ANY(string_to_array(@platformKinds, ',')) THEN 'not_applicable' ELSE robots_status END, -- v392 ROBOTS2 (R-c)
          next_run_at = CASE WHEN kind = ANY(string_to_array(@scheduled, ','))
            THEN LEAST(COALESCE(next_run_at, CAST(@now AS timestamptz)), CAST(@now AS timestamptz)) ELSE next_run_at END
        WHERE id = ANY(CAST(string_to_array(@ids, ',') AS bigint[])) AND NOT enabled AND NOT (kind = ANY(string_to_array(@unrun, ',')))
@@ -403,7 +410,7 @@ export async function enableSources(
        INSERT INTO crawl_hosts(host, min_interval_ms, next_slot_at, updated_at)
        SELECT h.host, GREATEST(CAST(@pace AS integer), COALESCE(r.crawl_delay_s, 0) * 1000), CAST(@now AS timestamptz), CAST(@now AS timestamptz)
        FROM (SELECT DISTINCT host FROM turned WHERE host IS NOT NULL AND host <> '') h
-       LEFT JOIN site_robots r ON r.host = h.host AND r.status <> 'unreachable'
+       LEFT JOIN site_robots r ON r.host = h.host AND r.status <> 'unreachable' AND NOT (h.host ~ @platformHosts) -- v392 ROBOTS2 (R-d): no platform's Crawl-delay
        ORDER BY h.host
        ON CONFLICT (host) DO NOTHING
      ), lane AS (
@@ -427,6 +434,8 @@ export async function enableSources(
       pace: Math.max(0, Math.round(hostPaceMs)), // v37 TRANSFER
       laneKinds: siteBoardLanes().map((each) => each.kind).join(','), // v39 FIX-P (beh-L4)
       laneKeys: siteBoardLanes().map((each) => each.lane).join(','),
+      platformKinds: NO_ROBOTS_KINDS.join(','), // v392 ROBOTS2 (R-c): a platform's source is never held for a verdict
+      platformHosts: PLATFORM_HOST_PATTERN, // v392 ROBOTS2 (R-d): a platform's host takes no Crawl-delay (robotsAppliesTo's rule)
     },
   );
   return rows.map((row) => Number(row.id));
@@ -732,7 +741,17 @@ function toAdminRow(row: ListedRow, at: string, waiting: JobSourceWaiting | null
     waitingForAdmin: isWaitingForAdmin(source),
     // v391 FIX-S (SP v391 FIXES-391 D4): what it learnt by itself and how (a Dover company's id), for the admin to check.
     learnt: apiBoardOf(source.kind)?.board.learntWords?.(source.config)?.slice(0, 400) ?? null,
+    listTotal: workdayListTotalOf(source), // v392 FIX-T (DT3)
   };
+}
+
+/**
+ * v392 FIX-T (SP v392 FIXES-392 DT3; REVIEW392-ux M1): a Workday career site's learnt list total when its list names
+ * 2,000 jobs or more (config.listTotal, kept only then): the row's warning; null for any other source.
+ */
+function workdayListTotalOf(source: Pick<SourceRecord, 'kind' | 'config'>): number | null {
+  const total = source.kind === 'workday_site' ? source.config.listTotal : null;
+  return typeof total === 'number' && Number.isSafeInteger(total) && total >= WORKDAY_LIST_STOPS_AT ? total : null;
 }
 
 function toAdminSource(

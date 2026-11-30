@@ -2,7 +2,7 @@
 // @jsxImportSource react
 import { memo, type CSSProperties, type ReactNode } from 'react';
 import { breakSpacer, type PagePlan } from '../paginate/paginate';
-import { boxSignature, type FlowBox, type FlowName, type ResumeFlows } from '../model/flows';
+import { boxSignature, CONTACTS_GROUP, type FlowBox, type FlowName, type ResumeFlows } from '../model/flows';
 import { rootHeight, sheetTop, type ResumeGeometry } from '../model/geometry';
 import type { ResumeView } from '../model/view';
 import { STATIC_SLOTS, SlotsContext } from '../slots';
@@ -32,9 +32,14 @@ interface BoxProps {
   template: TemplateDefinition;
   /** boxSignature(box): a box whose signature and template did not change is not drawn again (typing redraws one). */
   signature: string;
+  /**
+   * v392 FIX-PERF (DP6 L1): the box starts its column on a later page (`data-rt-page-top`), for a template that asks
+   * (`marksPageTops`); never set otherwise.
+   */
+  pageTop?: boolean;
 }
 
-const Box = memo(function Box({ box, view, template }: BoxProps) {
+const Box = memo(function Box({ box, view, template, pageTop }: BoxProps) {
   const entry = box.content.type === 'entry' ? box.content.entry : null;
   return (
     <div
@@ -42,6 +47,7 @@ const Box = memo(function Box({ box, view, template }: BoxProps) {
       data-rt-box={box.id}
       data-rt-entry={entry?.path}
       data-placeholder-entry={entry?.placeholder ? '' : undefined}
+      data-rt-page-top={pageTop ? '' : undefined}
       style={{ marginTop: box.marginTop }}
     >
       <template.Box content={box.content} view={view} look={template.look} />
@@ -50,7 +56,12 @@ const Box = memo(function Box({ box, view, template }: BoxProps) {
 }, sameBox);
 
 function sameBox(before: BoxProps, after: BoxProps): boolean {
-  return before.signature === after.signature && before.template === after.template && before.view.mode === after.view.mode;
+  return (
+    before.signature === after.signature &&
+    before.template === after.template &&
+    before.view.mode === after.view.mode &&
+    before.pageTop === after.pageTop
+  );
 }
 
 /** The header, drawn again only when what it shows (or the template) changed. */
@@ -78,7 +89,7 @@ function Flow(props: ResumeLayoutProps & { name: FlowName }) {
   return (
     <div className="rt-flow" data-flow={name}>
       {sections.map((section) => (
-        <section key={section[0]!.group} data-rt-section={section[0]!.group}>
+        <FlowGroup key={section[0]!.group} group={section[0]!.group}>
           {section.map((box) => {
             const pageBreak = breaks.get(box.id);
             if (!pageBreak) return <Box key={box.id} box={box} view={view} template={template} signature={boxSignature(box)} />;
@@ -92,6 +103,8 @@ function Flow(props: ResumeLayoutProps & { name: FlowName }) {
             const nodes: ReactNode[] = [
               <div key={`break:${box.id}`} className="rt-break" aria-hidden="true" data-rt-break={pageBreak.page} style={{ height }} />,
             ];
+            // v392 FIX-PERF (DP6 L1): a template may hide what it draws above a box that starts a page's column.
+            const pageTop = template.marksPageTops === true;
             if (repeat) {
               // A copy for the reader of the page; the heading itself stays where it is, editable.
               nodes.push(
@@ -99,6 +112,7 @@ function Flow(props: ResumeLayoutProps & { name: FlowName }) {
                   key={`repeat:${box.id}`}
                   className="rt-box rt-box-heading rt-repeat"
                   aria-hidden="true"
+                  data-rt-page-top={pageTop ? '' : undefined}
                   style={{ marginTop: repeat.marginTop }}
                 >
                   <SlotsContext.Provider value={STATIC_SLOTS}>
@@ -107,13 +121,24 @@ function Flow(props: ResumeLayoutProps & { name: FlowName }) {
                 </div>,
               );
             }
-            nodes.push(<Box key={box.id} box={box} view={view} template={template} signature={boxSignature(box)} />);
+            nodes.push(
+              <Box key={box.id} box={box} view={view} template={template} signature={boxSignature(box)} pageTop={pageTop || undefined} />,
+            );
             return nodes;
           })}
-        </section>
+        </FlowGroup>
       ))}
     </div>
   );
+}
+
+/**
+ * The wrapper of one section's boxes. v392 TPL: a part of the header a template prints in a column (the contacts,
+ * `CONTACTS_GROUP`) is no section of the layout: it is marked `data-rt-part`, so the editor selects the header there.
+ */
+function FlowGroup({ group, children }: { group: string; children: ReactNode }) {
+  if (group === CONTACTS_GROUP) return <div data-rt-part="contacts">{children}</div>;
+  return <section data-rt-section={group}>{children}</section>;
 }
 
 export function ResumeLayout(props: ResumeLayoutProps) {

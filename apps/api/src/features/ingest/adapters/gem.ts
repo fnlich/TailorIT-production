@@ -149,13 +149,7 @@ export const gemAdapter = defineAdapter({
   label: 'Gem job board',
   access: 'api',
   hosts: [GEM_API_HOST],
-  robotsPaths(source) {
-    try {
-      return [`/job_board/v0/${encodeURIComponent(gemBoardOf(source.config))}/job_posts/`];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const board = gemBoardOf(source.config);

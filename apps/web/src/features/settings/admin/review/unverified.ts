@@ -24,6 +24,7 @@ import {
   type VerifyReasonBadge, // v39 REASON
 } from '@tailorit/shared/jobs';
 import { isNeverRead } from '@/features/jobs/verification/copy'; // v38 FIX-APP (ux L3)
+import { isNeverReadLink, isPlatformHost } from '@tailorit/shared/sourcing'; // v392 FIX-T (DT5): the one robots host rule; never-read links
 import { REVIEW_LANE_LABEL, REVIEW_PAGE_LANES, REVIEW_PAGE_SIZE, type ReviewPageLane } from '@tailorit/shared/reviews';
 import { z } from 'zod';
 import { api } from '@/lib/api';
@@ -307,10 +308,30 @@ export function rowReasonText(row: Pick<UnverifiedLink, 'reason'> & Partial<Pick
   if (row.reason === 'not_set_up') return null;
   const badge = verifyReasonBadge(row.reason, row.url, row.noBoard === true).key;
   if (badge === 'no_board') return NO_BOARD_ADMIN_TEXT;
+  // v392 FIX-T (DT5): a platform's stale "Blocks robots" says it can be read now (its Retry read is offered).
+  if (robotsNoteOnPlatform(row)) return ROBOTS_ON_PLATFORM_ADMIN_TEXT;
   const why = badge === 'unsupported_site' ? UNSUPPORTED_ADMIN_TEXT : REASON_ADMIN_TEXT[row.reason];
   if (NO_RETRY_BADGES.has(badge) || isNeverRead(row.reason, row.url)) return `${why} ${neverReadAdminNext(row)}`;
   return why;
 }
+
+/**
+ * v392 FIX-T (SP v392 FIXES-392 DT5; REVIEW392-ux L8): a "Blocks robots" note on a job platform's link (isPlatformHost),
+ * held by v3.9.1 before robots.txt stopped applying there: a read now can change it, so its row offers Retry read at
+ * once (the daily job-links.robots-notes pass re-opens it anyway). As that pass: a platform TailorIT reads, never one it
+ * never reads (ClearCompany, Phenom, JobDiva: a read answers the same).
+ */
+export function robotsNoteOnPlatform(why: { reason: JobVerifyReason; url?: string | null }): boolean {
+  if (why.reason !== 'robots' || !why.url || isNeverReadLink(why.url)) return false;
+  try {
+    return isPlatformHost(new URL(why.url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** v392 FIX-T (DT5): such a row's line (its badge is v3.9.1's). */
+export const ROBOTS_ON_PLATFORM_ADMIN_TEXT = 'Held for its robots.txt before job platforms were read without it: Retry read now.';
 
 /** v38 FIX-APP (REVIEW38-ux L3): a never-read site's row: its two ways on (a person's version). */
 export const NEVER_READ_ADMIN_NEXT = "Approve to publish the person's version, or Reject.";
@@ -337,6 +358,7 @@ export const NO_RETRY_BADGES: ReadonlySet<VerifyBadgeKey> = new Set<VerifyBadgeK
 
 /** v39 FIX-P (D4): whether reading a link again can change what its badge says (Retry read, Edit job's "Read this link"). */
 export function offersRead(why: { reason: JobVerifyReason; url?: string | null; noBoard?: boolean }): boolean {
+  if (robotsNoteOnPlatform(why)) return true; // v392 FIX-T (DT5)
   return !NO_RETRY_BADGES.has(verifyReasonBadge(why.reason, why.url, why.noBoard === true).key) && !isNeverRead(why.reason, why.url);
 }
 

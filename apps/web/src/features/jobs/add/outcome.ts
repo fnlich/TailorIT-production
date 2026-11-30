@@ -1,5 +1,6 @@
 import { JOB_VERIFY_REASON_MESSAGE, type AddJobResult, type JobVerifyReason } from '@tailorit/shared';
 import type { FanoutAddJobResult } from '@tailorit/shared/sharing';
+import { boardDescriptorOfHost, boardHostOf, boardUrlOf, neverReadReasonOfLink } from '@tailorit/shared/sourcing'; // v392 ROBOTS2 (R-f); v392 FIX-T (DT4): the platform's name
 import type { MessageRenderer } from '@/lib/messages';
 import { FANOUT_COPY, namesList } from '../../sharing/fanout/copy'; // v34 FANWEB
 import { refusalText } from '../../sharing/fanout/results';
@@ -45,7 +46,20 @@ export const ADD_JOB_COPY = {
   companyLabel: 'Company',
   companyHint: "The employer's name, as its careers page shows it.",
   companyRequired: 'Type the company.',
+  // v392 FIX-T (SP v392 FIXES-392 DT4; REVIEW392-ux L3): a platform TailorIT never reads for want of job data
+  // (ClearCompany): its page IS the employer's posting, so one sentence with the one next step.
+  unsupportedSite: (platform: string) => `TailorIT doesn't read ${platform} job pages. To keep this job, add it with its title and company.`,
 } as const;
+
+/**
+ * v392 FIX-T (DT4): the name of the platform of a link TailorIT never reads for want of job data (its descriptor's
+ * `neverRead` 'no_posting': ClearCompany); null for any other link.
+ */
+export function unsupportedPlatformOf(url: string | null | undefined): string | null {
+  if (neverReadReasonOfLink(url) !== 'no_posting') return null;
+  const parsed = url ? boardUrlOf(url) : null;
+  return (parsed ? boardDescriptorOfHost(boardHostOf(parsed))?.label : null) ?? null;
+}
 
 /** v38 FIX-APP (REVIEW38-ux L7): what TailorIT read, under the outcome's title ("Robotics Engineer at Acme Robotics"). */
 export function readJobLine(job: { title: string; company: { name: string } } | null | undefined): string | null {
@@ -114,6 +128,17 @@ export function addOutcomeView(result: AddJobResult, t: MessageRenderer): AddOut
         next: 'open',
       };
     case 'private_unverified': {
+      // v392 ROBOTS2 (SP v392 PLAN R-f): a link of a platform TailorIT never reads for want of job data (ClearCompany's
+      // `no_posting`) is worded as a site TailorIT never reads ("couldn't find a job on this page" is not what happened).
+      // v392 FIX-T (SP v392 FIXES-392 DT4; REVIEW392-ux L3): in one sentence naming the platform, with no second line
+      // (never "add the job from the employer's own posting": its page is the employer's own posting).
+      const platform = result.reason === 'no_posting' ? unsupportedPlatformOf(result.url) : null;
+      if (platform) {
+        if (result.needsDetails || result.jobId === null) {
+          return { tone: 'warning', title: "TailorIT couldn't read this link", body: ADD_JOB_COPY.unsupportedSite(platform), why: null, jobId: null, next: 'details' };
+        }
+        return { tone: 'warning', title: t('LABEL_JOB_FROM_BROWSER'), body: result.message, why: null, jobId: result.jobId, next: 'open' };
+      }
       const why = reasonText(result.reason, t);
       // The reason's words already said when they are the whole message (a server that answered with them).
       const extra = why && why !== result.message ? why : null;

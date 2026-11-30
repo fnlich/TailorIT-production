@@ -146,14 +146,7 @@ export const hibobAdapter = defineAdapter({
   access: 'api',
   hosts: ['*.careers.hibob.com'],
   // Its list alone (HiBob's job data API).
-  robotsPaths(source) {
-    try {
-      hibobCompanyOf(source.config);
-      return ['/api/job-ad'];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const company = hibobCompanyOf(source.config);

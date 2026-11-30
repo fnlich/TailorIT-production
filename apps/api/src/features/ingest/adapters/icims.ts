@@ -8,9 +8,9 @@ import { expiredAt, pageJobPosting, type JobPostingData } from '../career/jsonld
 import { icimsBoardOf, icimsHostOf } from '../career/platforms';
 import { HostHeldError, IngestHttpError, type IngestHttp } from '../http'; // v37 INT-B IngestHttpError
 import { holdOf } from '../hosts'; // v37 INT-B
-import { assertRobotsAllow, hostRobots, RobotsRefusal } from '../robots';
+import { RobotsRefusal } from '../robots'; // v392 ROBOTS2 (R-b): no robots.txt read of its own
 import { readSitemap } from '../sitemap';
-import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type AdapterContext, type FetchFailure, type RawPosting, type SourceRecord } from '../types';
+import { IngestError, SourceNeedsSettingError, SourceNotFoundError, type AdapterContext, type FetchFailure, type RawPosting } from '../types';
 import { nameFromSlug, str } from './common';
 import { defineAdapter } from './define';
 import { loadReadFailures, orderByFailures, saveReadFailures, type ReadFailures } from './read-failures'; // v37 FIX-37A
@@ -30,10 +30,11 @@ import { loadReadFailures, orderByFailures, saveReadFailures, type ReadFailures 
 // A source is one employer's site: config `{ board, companyName? }`, the board its host's first label (career/platforms.ts
 // ICIMS_BOARD_HOST: never iCIMS's own hosts); its host is the board's (sources.ts hostOf). An employer's own domain in
 // front of iCIMS (jobs.acme.com) stays a career site. A run, after the identity guard (a new kind of read: BOT_USER_AGENT,
-// assertNewReadAllowed 'feed_read'), reads through the ingest client (its bot user agent, robots.txt before every read,
-// the host's pace, holds), never the shared site reader (not behind SITE_READER_CAREER_PAGES):
-//   1. robots.txt (it must allow the sitemap) and its `Sitemap:` lines on this host, else /sitemap.xml; a sitemap that
-//      answers 404 or 410 is a site that is gone (SourceNotFoundError);
+// assertNewReadAllowed 'feed_read'), reads through the ingest client (its bot user agent, the host's pace, holds), never
+// the shared site reader (not behind SITE_READER_CAREER_PAGES):
+//   1. /sitemap.xml on this host (v392 ROBOTS2, SP v392 PLAN R-b: no robots.txt, a job platform's host, so no `Sitemap:`
+//      line is read either: iCIMS's sitemap is /sitemap.xml); a sitemap that answers 404 or 410 is a site that is gone
+//      (SourceNotFoundError);
 //   2. the sitemap's postings (/jobs/<id>/[<slug>/]job on this host);
 //   3. each planned posting's page read as …/job?in_iframe=1 and its JobPosting (career/jsonld.ts), at most
 //      ICIMS_READS_PER_RUN, in turn: new postings (and closed ones the sitemap lists again, after
@@ -43,8 +44,8 @@ import { loadReadFailures, orderByFailures, saveReadFailures, type ReadFailures 
 //      link read gets liveness_checked_at; a 404 or 410, or a past validThrough, closes its link through closeLink
 //      (reason `gone`), and its job once no live link is left. A page with no JobPosting is that posting's failure
 //      (nothing closes).
-// The sitemap is never taken as complete, so nothing closes by absence. A held host, or a robots.txt that cannot be
-// read, stops the reads (the run keeps what it read).
+// The sitemap is never taken as complete, so nothing closes by absence. A held host stops the reads (the run keeps what
+// it read).
 // v37 FIX-37A (SP v37 FIXES-37): a run that read every posting it planned (none failed, none due left past the cap) ends
 // `succeeded` (FetchResult.readAll; E9), any other `partial`; ICIMS_FAILURES_IN_A_ROW failed page reads in a row stop the
 // reads (F2); a posting whose read failed waits and is read after the others (adapters/read-failures.ts; F8); the pages
@@ -161,7 +162,8 @@ export type IcimsRead = { found: true; raw: RawPosting } | { found: false };
  * One posting read from its content page (at most ICIMS_PAGE_MAX_BYTES, on the site's host only): its JobPosting as a
  * RawPosting (the posting's page its Apply link), or gone (404, 410, a past validThrough at `now`). The employer is the
  * source's companyName, else the page's hiringOrganization, else the board's name. Throws IngestHttpError when iCIMS
- * fails, RobotsRefusal when robots.txt refuses the read, and IngestError when the page holds no JobPosting.
+ * fails, RobotsRefusal when a redirect to a company's own site is refused by its robots.txt (v392 ROBOTS2: never the
+ * platform's), and IngestError when the page holds no JobPosting.
  */
 export async function readIcimsPosting(
   http: IngestHttp,
@@ -290,30 +292,14 @@ export const icimsAdapter = defineAdapter({
   label: 'iCIMS career site',
   access: 'page',
   hosts: ['*.icims.com'],
-  robotsPaths(source: SourceRecord) {
-    try {
-      icimsSiteOf(source.config);
-      return ['/sitemap.xml', '/jobs/'];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths (a job platform's host: its sources have no robots.txt verdict).
   async fetch(source, ctx: AdapterContext) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const site = icimsSiteOf(source.config);
     const signal = ctx.signal;
     const onSite = (host: string) => host === site.host;
-    // 1. robots.txt: it must allow the sitemap, and it may announce it (on this host).
-    await assertRobotsAllow(ctx.http, site.host, ['/sitemap.xml'], { signal, allowRedirectHost: onSite });
-    const announced = (await hostRobots(ctx.http, site.host, { signal, allowRedirectHost: onSite })).sitemaps.filter((line) => {
-      try {
-        const url = new URL(line);
-        return url.protocol === 'https:' && url.hostname === site.host;
-      } catch {
-        return false;
-      }
-    });
-    const sitemapUrl = announced[0] ?? `https://${site.host}/sitemap.xml`;
+    // 1. The sitemap. v392 ROBOTS2 (SP v392 PLAN R-b): /sitemap.xml read directly (no robots.txt on a job platform's host).
+    const sitemapUrl = `https://${site.host}/sitemap.xml`;
     // 2. The sitemap's postings.
     // v37 FIX-37A (F7): asked for as XML.
     const sitemap = await readSitemap(askingFor(ctx.http, ICIMS_SITEMAP_ACCEPT), sitemapUrl, { signal, allowRedirectHost: onSite });

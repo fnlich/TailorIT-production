@@ -15,7 +15,7 @@ import { RowDetailSheet } from '@/components/queue';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
-import { ArrowSquareOutIcon, ArrowsClockwiseIcon } from '@/components/ui/icons';
+import { ArrowSquareOutIcon, ArrowsClockwiseIcon, WarningCircleIcon } from '@/components/ui/icons'; // v392 FIX-T (DT3): WarningCircleIcon
 import { Input, Textarea } from '@/components/ui/Input';
 import { Notice } from '@/components/ui/Notice';
 import { Select } from '@/components/ui/Select';
@@ -34,6 +34,7 @@ import {
   formatCount,
   isPaused,
   isUnrun,
+  listCapWarningLine, // v392 FIX-T (DT3)
   robotsTone,
   runNowHint,
   robotsLabelOf, // v38 FIX-APP (ux L10)
@@ -251,6 +252,8 @@ export function SourceDetails({
 }) {
   // v39 FIX-W (D5): a Workable job search company's "Reads" names the company (its id on a line of its own).
   const detail = settings ? sourceDetail({ kind: source.kind, config: sheetConfigOf(source, settings.config) }) : null;
+  // v392 FIX-T (SP v392 FIXES-392 DT3; REVIEW392-ux M1): the 2,000 warning among the detail's lines, in the warning tone.
+  const listWarning = settings ? listCapWarningLine({ kind: source.kind, config: settings.config }) : null;
   const companyId = settings && workableJobsCompanyName(source, settings.config) ? workableJobsCompanyIdOf(source, settings.config) : '';
   const alsoOn = settings?.alsoOnWorkableSource ?? null;
   // v391 FIX-U (ux-L8): the words of a last run refused until the source has a setting (not while another one runs).
@@ -334,11 +337,20 @@ export function SourceDetails({
               {/* v391 DAYFORCE (SP v391 PLAN K3): a detail of several lines (a Dayforce source's company and site) shows
                   each on a line of its own. */}
               {detail.includes('\n')
-                ? detail.split('\n').map((line, index) => (
-                    <span key={index} className="block break-words" data-source-detail-line="">
-                      {line}
-                    </span>
-                  ))
+                ? detail.split('\n').map((line, index) =>
+                    // v392 FIX-T (DT3): the warning on its own line, a warning badge with its icon.
+                    line === listWarning ? (
+                      <span key={index} className="mt-1 block" data-source-detail-line="" data-source-list-warning="">
+                        <Badge tone="warning" icon={<WarningCircleIcon size={12} weight="fill" aria-hidden="true" />} wrap>
+                          {line}
+                        </Badge>
+                      </span>
+                    ) : (
+                      <span key={index} className="block break-words" data-source-detail-line="">
+                        {line}
+                      </span>
+                    ),
+                  )
                 : // v391 FIX-U: one line ("Dayforce company <namespace> · Site <code>"), named for the tests
                   <span className="break-words" data-source-detail="">
                     {detail}

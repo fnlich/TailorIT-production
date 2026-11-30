@@ -1,4 +1,4 @@
-import { BOARD_DESCRIPTORS, isApiOnlyBoard, registerBoardForTest, type BoardDescriptor, type BoardSourceKind } from '@tailorit/shared/sourcing'; // v391 ROBOTS: isApiOnlyBoard
+import { BOARD_DESCRIPTORS, isPlatformBoard, registerBoardForTest, type BoardDescriptor, type BoardSourceKind } from '@tailorit/shared/sourcing'; // v391 ROBOTS; v392 ROBOTS2: isPlatformBoard
 import type { NewReadKind } from '../../../core/http/identity';
 import type { DefinedAdapter } from '../adapters/define';
 import { ADP } from './adp'; // v38 ATS-B
@@ -188,13 +188,11 @@ export const BOARD_NEW_READ_KIND_OF: Readonly<Partial<Record<string, NewReadKind
 );
 
 /**
- * The board kinds whose sources' robots.txt verdict is `not_applicable` (sources.ts NO_ROBOTS_KINDS): those that say so
- * (`noRobots`: Workday's one-posting kind, whose reads ask each tenant's robots.txt themselves) and, v391 ROBOTS (SP v391
- * PLAN R0, R-e), every kind that reads its API alone (@tailorit/shared/sourcing isApiOnlyBoard: its runs ask no
- * robots.txt). A kind that reads pages too (iCIMS, Teamtailor, Join...), Workday's career sites, career sites and
- * Bullhorn's portals keep their verdicts.
+ * The board kinds whose sources' robots.txt verdict is `not_applicable` (sources.ts NO_ROBOTS_KINDS). v392 ROBOTS2 (SP
+ * v392 PLAN R-c): every kind on a job platform's own hosts (@tailorit/shared/sourcing isPlatformBoard: no read of theirs
+ * asks robots.txt), Workday's two included; career sites and Bullhorn's portals (a company's own site) keep their verdicts.
  */
-export const BOARD_NO_ROBOTS_KINDS: readonly BoardSourceKind[] = BOARDS.filter((board) => board.noRobots || isApiOnlyBoard(board.board)).map(
+export const BOARD_NO_ROBOTS_KINDS: readonly BoardSourceKind[] = BOARDS.filter((board) => isPlatformBoard(board.board)).map(
   (board) => board.board.kind as BoardSourceKind,
 );
 

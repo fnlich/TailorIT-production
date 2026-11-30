@@ -41,8 +41,7 @@ export const WORKDAY: ApiBoardDescriptor<'workday'> = {
   board: WORKDAY_BOARD,
   adapter: workdayAdapter,
   terms: { status: 'allowed', url: null },
-  // Read one posting at a time, each read asking its tenant's robots.txt itself: no source-level verdict.
-  noRobots: true,
+  // Read one posting at a time. v392 ROBOTS2 (SP v392 PLAN R-c): no `noRobots` (no platform's source has a verdict).
   posting: {
     refOf: workdayRefOfLink,
     apiUrl: (ref) => workdayPostingUrl(workdayRefOf(ref)),

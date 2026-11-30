@@ -203,14 +203,7 @@ export const hireologyAdapter = defineAdapter({
   access: 'page',
   hosts: [HIREOLOGY_HOST],
   // The company's page and a posting's page.
-  robotsPaths(source) {
-    try {
-      const company = hireologyCompanyOf(source.config);
-      return [`/${company}`, `/${company}/0/description`];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const company = hireologyCompanyOf(source.config);

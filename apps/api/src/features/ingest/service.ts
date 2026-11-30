@@ -12,14 +12,14 @@ import type { DbClient, DbTx } from '../../core/db/types';
 import { ADAPTERS } from './adapters/index';
 import { missingOutsideKey } from './adapters/define'; // v30 S4
 import { createHostGate, createRobotsStore, laneOfHost, lanePauseOf, laneSql, laneWaitingCodeOf } from './hosts'; // v37 FIX-LANE: the lane helpers
-import { createIngestHttp, HostHeldError, IngestHttpError, type IngestHttp, type TurnPriority } from './http';
+import { createIngestHttp, HostHeldError, IngestHttpError, type IngestHttp, type PostJsonOptions, type TurnPriority } from './http'; // v392 WDLIST: PostJsonOptions
 import { readLake } from './lake';
 import { normalizeCompany, sourceHashOf, storedSourceJobId } from './normalize';
 import { assertRobotsAllow, RobotsRefusal, useRobotsStore } from './robots';
 import { holdsSavedJob, NEW_READ_KIND_OF, nextScheduleOf, type RunOutcome } from './scheduler';
 import { sourceOptedOut } from './opt-out-gate'; // v30 FIX-A
 import { CareerPagesOffError, careerPagesOn } from './career/switch'; // v30 FIX-A (REQ-5)
-import { adminRun, getSourceRecord, kindLabelOf, termsAllowReads, termsParams, type AdminRunDetail } from './sources'; // v37 FIX-37B: terms
+import { adminRun, getSourceRecord, kindLabelOf, NO_ROBOTS_KINDS, termsAllowReads, termsParams, type AdminRunDetail } from './sources'; // v37 FIX-37B: terms; v392 ROBOTS2: NO_ROBOTS_KINDS
 import {
   BATCH_SIZE,
   createIngestStore,
@@ -119,6 +119,8 @@ export interface SourceTestResult {
   count: number;
   samples: string[];
   companyName: string | null;
+  /** v392 WDLIST (SP v392 PLAN W-d): a warning about the board's list (Workday's stops at 2,000); absent when none. */
+  warning?: string;
 }
 
 export interface StartedRun {
@@ -352,6 +354,22 @@ function countingHttp(http: IngestHttp, tally: ReadTally): IngestHttp {
         },
       });
     },
+    // v392 WDLIST (SP v392 PLAN W-b): the one allowed POST (Workday's list), counted as a request too, when the client has it.
+    ...(http.postJson
+      ? {
+          postJson(url: string, body: unknown, options: PostJsonOptions = {}) {
+            tally.requests += 1;
+            return http.postJson!(url, body, {
+              ...options,
+              meta: (meta) => {
+                tally.bytes += meta.bytes;
+                tally.firstStatus ??= meta.status;
+                options.meta?.(meta);
+              },
+            });
+          },
+        }
+      : {}),
   };
 }
 
@@ -379,9 +397,9 @@ function clientFor(deps: AppDeps, userAgent: string, priority?: () => TurnPriori
     ...(priority ? { priority } : {}),
     // v39 INT (C1): the read's own words in a refusal (`what`). v39 FIX-P (beh-L2): an address-checked read's robots.txt
     // is read the same way (publicAddressOnly), through the site reader's transport (its connect-time address check).
-    // v391 ROBOTS (SP v391 PLAN R0, R-a): the robots policy's one place: a request to a job platform's job data API
-    // (robotsAppliesTo false: a board kind's declared apiEndpoints, Workday's never) is made without robots.txt; every
-    // other address asks it (a platform's pages too), each redirect hop by its own address.
+    // v391 ROBOTS (SP v391 PLAN R0, R-a): the robots policy's one place. v392 ROBOTS2 (SP v392 PLAN R-a): a request to a
+    // job platform's own host (robotsAppliesTo false: isPlatformHost, Workday's too, its pages and sitemaps too) is made
+    // without robots.txt; every other address asks it (a company's site), each redirect hop by its own address.
     robots: async (url, signal, what, publicAddressOnly) => {
       if (!robotsAppliesTo(url)) return;
       await assertRobotsAllow(client!, url.host, [`${url.pathname}${url.search}`], {
@@ -860,7 +878,9 @@ export function createIngestService(deps: AppDeps, options: IngestServiceOptions
       end.errorCode = errorCodeOf(caught);
       if (caught instanceof HostHeldError) end.heldUntil = caught.until;
       if (caught instanceof SourceNotFoundError) end.notFound = true;
-      if (caught instanceof RobotsRefusal) end.robots = caught.reason === 'disallowed' ? 'disallowed' : 'error';
+      // v392 ROBOTS2 (SP v392 PLAN R-c): never on a job platform's source (NO_ROBOTS_KINDS: `not_applicable` for good); a
+      // refusal there came from a redirect hop to a company's site, which says no verdict of the platform's.
+      if (caught instanceof RobotsRefusal && !NO_ROBOTS_KINDS.includes(source.kind)) end.robots = caught.reason === 'disallowed' ? 'disallowed' : 'error';
       // A lease lost mid-run (keepLease aborted the read): the run stops as interrupted.
       if (signal.aborted && signal.reason instanceof LeaseLostError) {
         end.error = signal.reason.message;
@@ -1157,7 +1177,8 @@ export function createIngestService(deps: AppDeps, options: IngestServiceOptions
         }
       }
       const adapter = adapters[kind];
-      if (!adapter || !['greenhouse', 'lever', 'ashby', 'workable'].includes(kind)) {
+      // v392 WDLIST (SP v392 PLAN W-e): a Workday career site too (page 1 of its job list: one request).
+      if (!adapter || !['greenhouse', 'lever', 'ashby', 'workable', 'workday_site'].includes(kind)) {
         return fail('Only job boards and the free_tailor lake can be tested.');
       }
       const source: SourceRecord = {
@@ -1180,19 +1201,21 @@ export function createIngestService(deps: AppDeps, options: IngestServiceOptions
         const lines: string[] = [];
         const result = await adapter.fetch(source, {
           deps,
-          http,
+          http: httpFor(kind), // v392 WDLIST: a new kind of read (a Workday career site) with its own identity (BOT_USER_AGENT)
           signal,
           log: (line) => lines.push(line),
           needsPayCheck: () => false,
           listingOnly: true,
         });
-        const count = result.postings.length;
+        // v392 WDLIST (W-e): a list read a page of (Workday's) counts its open jobs by its own total.
+        const count = result.listTotal ?? result.postings.length;
         return {
           ok: true,
-          message: count ? `Found ${count} open ${count === 1 ? 'job' : 'jobs'}.` : 'The board answered, but it lists no open jobs.',
+          message: count ? `Found ${count.toLocaleString('en-US')} open ${count === 1 ? 'job' : 'jobs'}.` : 'The board answered, but it lists no open jobs.',
           count,
           samples: result.postings.slice(0, 3).map((posting) => posting.title),
           companyName: result.postings[0]?.company.name ?? null,
+          ...(result.warning ? { warning: result.warning } : {}), // v392 WDLIST (W-d): Workday's list stops at 2,000
         };
       } catch (caught) {
         if (signal.aborted) return fail(`The board did not answer within ${Math.round(limitMs / 1000)} s. Try again in a minute.`);

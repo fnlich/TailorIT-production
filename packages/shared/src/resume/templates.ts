@@ -2,9 +2,9 @@ import type { SectionKind } from './catalogue';
 import type { DesignControl, DesignDefaults } from './design';
 import type { HeaderField } from './toggles';
 
-// The resume templates as data: six after Enhancv's own, and four after the owner's original designs (2026-11-08),
-// listed first as the newest (the Templates panel, the new-resume chooser and the copy picker list them in this
-// order). The editor and the PDF renderer build every template from the same blocks and read the differences here: how
+// The resume templates as data: six after Enhancv's own, four after the owner's original designs (2026-11-08), listed
+// first, and five after the designs the owner added on 2026-11-29 (v3.9.2), listed after those four (the Templates
+// panel, the new-resume chooser and the copy picker list them in this order). The editor and the PDF renderer build every template from the same blocks and read the differences here: how
 // many columns, where each kind of section starts, how many short entries share a row, the header, and the design the
 // template starts from. Which column a section is in lives in the document's `layout`; `defaultPlacement` only seeds
 // it.
@@ -14,6 +14,12 @@ export const RESUME_TEMPLATE_IDS = [
   'one-column-accent-orange',
   'one-column-editorial',
   'one-column-timeline',
+  // v392 TPL: the five after the owner's 2026-11-29 designs.
+  'two-column-blueprint',
+  'two-column-cobalt',
+  'two-column-midnight',
+  'two-column-harbor',
+  'one-column-heritage',
   'double-column',
   'single-column',
   'ivy-league',
@@ -28,11 +34,20 @@ export type TemplateColumn = 'main' | 'side';
 /** A contact detail of the header: every header field but the title. */
 export type HeaderContactField = Exclude<HeaderField, 'title'>;
 
+/**
+ * v392 FIX-PERF (owner choice): where Midnight's figures come from, on its card and in the guide. A Strength used as a
+ * figure is not printed again under Strengths.
+ */
+export const MIDNIGHT_FIGURES_TIP =
+  'Its header figures are your years of experience and each Strength titled "value — label" (70% — fewer tickets), shown there instead of under Strengths.';
+
 export interface ResumeTemplateSpec {
   id: ResumeTemplateId;
   /** What the Templates panel calls it. */
   name: string;
   description: string;
+  /** v392 FIX-PERF (owner choice): one short sentence the template's card in the chooser shows behind its "?". */
+  tip?: string;
   category: 'simple' | 'modern' | 'ats';
   columns: 1 | 2;
   /** Where the side column sits; null on one column. The main column is the other one. */
@@ -62,6 +77,23 @@ export interface ResumeTemplateSpec {
     contactLines?: readonly (readonly HeaderContactField[])[];
     /** What `separators` prints between two contact details of a line; " | " when not set. */
     separator?: string;
+    /**
+     * v392 TPL: the contact details print at the top of the side column, under a title of their own ("Contact"),
+     * instead of in the header. Only on a template with a side column; the header keeps the name and the title.
+     */
+    contactsAt?: 'side';
+    /**
+     * v392 TPL: the summary prints in the header, under the contacts, instead of as a section of its own. It is still
+     * switched on and off as the summary section is; its title does not print.
+     */
+    summary?: boolean;
+    /** v392 TPL: a line of the employers of the experience, in its order ("A > B > C"), when there are two or more. */
+    careerTrail?: boolean;
+    /**
+     * v392 TPL: a row of figures in the header: the years of experience (from the experience dates) and each strength
+     * whose title is written "value — label" ("70% — fewer payout tickets"). Never a number the resume does not hold.
+     */
+    metrics?: boolean;
   };
   /** The column a kind of section starts in when it is added; a kind not listed starts in 'main'. */
   defaultPlacement: Readonly<Partial<Record<SectionKind, TemplateColumn>>>;
@@ -87,6 +119,13 @@ export interface ResumeTemplateSpec {
   lineHeightShift?: number;
   /** Between the two ends of a period ("02/2021 - Present"); " - " when not set. */
   dateSeparator?: string;
+  /** v392 TPL: between the main and the side column, in px; 24 when not set. */
+  columnGapPx?: number;
+  /**
+   * v392 TPL: a role at the same employer as the role before it prints under that employer, without the employer's
+   * line (Preview and the PDF; the editor's page keeps every field to type in).
+   */
+  groupRoles?: boolean;
   /** A heading never ends a column, and a section that continues on the next page prints its heading again there. */
   splitRules: { headingKeepWithNext: true; repeatHeadingOnContinuation: true };
 }
@@ -139,6 +178,14 @@ const PLACE_FIRST: ResumeTemplateSpec['header']['contactLines'] = [
 const EN_DASH = ' – ';
 /** Three languages to a row in the one column; strengths one to a line, as the originals print them. */
 const LANGUAGE_ROWS: ResumeTemplateSpec['itemsPerRow'] = { languages: { main: 3, side: 1 } };
+
+// v392 TPL: the five after the designs the owner added on 2026-11-29, each rebuilt from its design's look only (no
+// value from the owner's pages; they print the person's own document). Body text is the designs' 10.5pt (the fourth
+// font size step); the fonts are the closest bundled ones: Poppins for a geometric heading face, Open Sans for a
+// humanist body and for Harbor's Fira Sans, Lato for Cobalt's name, Gelasio for Heritage's book serif.
+
+/** The side column's short lists, and education (the designs put it in the side column). */
+const SIDE_KINDS_WITH_EDUCATION: Readonly<Partial<Record<SectionKind, TemplateColumn>>> = { ...SIDE_KINDS, education: 'side' };
 
 export const RESUME_TEMPLATES: Readonly<Record<ResumeTemplateId, ResumeTemplateSpec>> = {
   'one-column-slate': {
@@ -304,6 +351,182 @@ export const RESUME_TEMPLATES: Readonly<Record<ResumeTemplateId, ResumeTemplateS
     // 14pt between sections.
     sectionSpacingShiftPx: 2.67,
     lineHeightShift: LINES_12_5_ON_9,
+    dateSeparator: EN_DASH,
+    splitRules: SPLIT_RULES,
+  },
+  'two-column-blueprint': {
+    id: 'two-column-blueprint',
+    name: 'Blueprint',
+    description:
+      'A light-blue banner with your name between two node lines, the contacts at the top of a left side column, a ' +
+      'navy line with a node at every section between the columns, and a pink dot behind each section title.',
+    category: 'modern',
+    columns: 2,
+    side: { position: 'left' },
+    columnRatios: [0.32, 0.35, 0.38, 0.41],
+    header: { align: 'center', placement: 'top', contact: 'icons', uppercaseName: true, bleed: true, contactsAt: 'side' },
+    defaultPlacement: SIDE_KINDS_WITH_EDUCATION,
+    itemsPerRow: TWO_COLUMN_ROWS,
+    designDefaults: {
+      fontPair: 'poppins-opensans',
+      colors: { primary: '#1f3a5f', secondary: '#e8559a' },
+      margins: 1,
+      sectionSpacing: 2,
+      fontSize: 3,
+      lineHeight: 1,
+      columnRatio: 1,
+      background: null,
+    },
+    designLocks: [],
+    backgrounds: [],
+    uppercaseHeadings: true,
+    supportsPhoto: true,
+    // 85px at the top of every page: page 1 starts with its banner (the header bleeds), a later page with the short
+    // banner its background draws (63px, 6% of the page) and the space under it.
+    marginExtraPx: { top: 53 },
+    // 20px between sections: room for the rule and its node at each section break.
+    sectionSpacingShiftPx: 4,
+    columnGapPx: 28,
+    groupRoles: true,
+    splitRules: SPLIT_RULES,
+  },
+  'two-column-cobalt': {
+    id: 'two-column-cobalt',
+    name: 'Cobalt',
+    description:
+      'A centred header in cobalt blue over a thick rule, a wide main column and a side column for skills and ' +
+      'education, and blue section titles over a rule.',
+    category: 'simple',
+    columns: 2,
+    side: { position: 'right' },
+    columnRatios: [0.3, 0.33, 0.36, 0.4],
+    header: { align: 'center', placement: 'top', contact: 'text', uppercaseName: false },
+    defaultPlacement: SIDE_KINDS_WITH_EDUCATION,
+    itemsPerRow: TWO_COLUMN_ROWS,
+    designDefaults: {
+      fontPair: 'lato-opensans',
+      colors: { primary: '#2f4bc1', secondary: '#2f4bc1' },
+      margins: 1,
+      sectionSpacing: 2,
+      fontSize: 3,
+      lineHeight: 1,
+      columnRatio: 2,
+      background: null,
+    },
+    designLocks: [],
+    backgrounds: [],
+    uppercaseHeadings: true,
+    supportsPhoto: true,
+    columnGapPx: 32,
+    splitRules: SPLIT_RULES,
+  },
+  'two-column-midnight': {
+    id: 'two-column-midnight',
+    name: 'Midnight',
+    description:
+      'A deep navy header with your name, title, career trail, contacts, summary and a row of figures, orange ' +
+      'accents, then two columns on a warm off-white page.',
+    tip: MIDNIGHT_FIGURES_TIP,
+    category: 'modern',
+    columns: 2,
+    side: { position: 'right' },
+    columnRatios: [0.3, 0.33, 0.36, 0.4],
+    header: {
+      align: 'left',
+      placement: 'top',
+      contact: 'separators',
+      uppercaseName: false,
+      bleed: true,
+      separator: ' · ',
+      summary: true,
+      careerTrail: true,
+      metrics: true,
+    },
+    defaultPlacement: SIDE_KINDS_WITH_EDUCATION,
+    itemsPerRow: TWO_COLUMN_ROWS,
+    designDefaults: {
+      fontPair: 'poppins-opensans',
+      colors: { primary: '#1e2a44', secondary: '#e8822c' },
+      margins: 2,
+      sectionSpacing: 2,
+      fontSize: 3,
+      lineHeight: 1,
+      columnRatio: 2,
+      background: null,
+    },
+    designLocks: [],
+    backgrounds: [],
+    uppercaseHeadings: true,
+    supportsPhoto: true,
+    columnGapPx: 28,
+    splitRules: SPLIT_RULES,
+  },
+  'two-column-harbor': {
+    id: 'two-column-harbor',
+    name: 'Harbor',
+    description:
+      'A very dark header with a teal stripe and the contacts spread across it, a white main column, and a light ' +
+      'blue-grey side column that runs down every page.',
+    category: 'modern',
+    columns: 2,
+    side: { position: 'right' },
+    columnRatios: [0.24, 0.27, 0.3, 0.34],
+    header: {
+      align: 'left',
+      placement: 'top',
+      contact: 'text',
+      uppercaseName: false,
+      bleed: true,
+      contactLines: [['location', 'email', 'phone', 'linkedin', 'github', 'portfolio']],
+    },
+    defaultPlacement: SIDE_KINDS_WITH_EDUCATION,
+    itemsPerRow: TWO_COLUMN_ROWS,
+    designDefaults: {
+      fontPair: 'opensans',
+      colors: { primary: '#0e2238', secondary: '#38d0c0' },
+      margins: 1,
+      sectionSpacing: 2,
+      fontSize: 3,
+      lineHeight: 1,
+      columnRatio: 1,
+      background: null,
+    },
+    designLocks: [],
+    backgrounds: [],
+    uppercaseHeadings: true,
+    supportsPhoto: true,
+    // The side column's band starts 16px left of its text, so 24px of white stay between it and the main column.
+    columnGapPx: 40,
+    groupRoles: true,
+    splitRules: SPLIT_RULES,
+  },
+  'one-column-heritage': {
+    id: 'one-column-heritage',
+    name: 'Heritage',
+    description:
+      'One column in a book serif: an olive name, the contacts in a thin box, olive section titles with a gold line ' +
+      'running on, and roles on a gold timeline. Reads well in applicant tracking systems.',
+    category: 'simple',
+    columns: 1,
+    side: null,
+    columnRatios: [],
+    header: { align: 'left', placement: 'top', contact: 'icons', uppercaseName: false },
+    defaultPlacement: {},
+    itemsPerRow: LANGUAGE_ROWS,
+    designDefaults: {
+      fontPair: 'gelasio',
+      colors: { primary: '#7a5c12', secondary: '#bfa06a' },
+      margins: 3,
+      sectionSpacing: 2,
+      fontSize: 3,
+      lineHeight: 1,
+      columnRatio: 0,
+      background: null,
+    },
+    designLocks: [],
+    backgrounds: [],
+    uppercaseHeadings: false,
+    supportsPhoto: true,
     dateSeparator: EN_DASH,
     splitRules: SPLIT_RULES,
   },

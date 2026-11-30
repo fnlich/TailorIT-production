@@ -5,7 +5,6 @@ import {
   BOARD_DESCRIPTORS,
   boardDescriptorOf,
   icimsBoardOfTyped,
-  isApiOnlyBoard, // v391 DAYFORCE
   sourceNameOf, // v39 FIX-W
   workableJobsCompanyOf, // v39 FIX-W
   JOB_SOURCE_ROBOTS_LABEL,
@@ -13,6 +12,8 @@ import {
   JOB_SOURCE_RUNNABLE_ROBOTS,
   JOB_SOURCE_RUNNABLE_TERMS,
   JOB_SOURCE_TERMS_LABEL,
+  WORKDAY_LIST_STOPS_AT, // v392 FIX-T (DT3)
+  workdayListWarningWords, // v392 FIX-T (DT3)
   type BoardDescriptor, // v38 FIX-APP
   type AdminSourceRow,
   type AdminSourcesTurnedOff, // v36 FIX-SRC
@@ -212,13 +213,13 @@ export function linksOnlyBoard(source: { kind: JobSourceKind }): BoardDescriptor
   return board && !board.row.runs ? board : null;
 }
 
-/** v38 FIX-APP (REVIEW38-ux L10): robots.txt in words: a links-only kind with no source-level verdict asks it on each read. */
+/**
+ * v38 FIX-APP (REVIEW38-ux L10): robots.txt in words. v392 ROBOTS2 (SP v392 PLAN R-g): no read of a job platform asks
+ * robots.txt, so every platform kind's source says "Not applied (job platform)" (its verdict, `not_applicable`: migration
+ * 0085); "Checked on each read" is gone. A career site's and a Bullhorn portal's say their verdict.
+ */
 export function robotsLabelOf(source: { kind: JobSourceKind; robotsStatus: JobSourceRobotsStatus }): string {
-  // v391 DAYFORCE: so does a kind that runs with no source-level verdict and reads pages beside its API (Dayforce's job
-  // pages, beside its feed); a kind that reads its API alone says "Not applied (job platform API)".
-  const board = boardDescriptorOf(source.kind);
-  const perRead = linksOnlyBoard(source) !== null || (board !== null && board.row.runs && !isApiOnlyBoard(board));
-  return source.robotsStatus === 'not_applicable' && perRead ? 'Checked on each read' : JOB_SOURCE_ROBOTS_LABEL[source.robotsStatus];
+  return JOB_SOURCE_ROBOTS_LABEL[source.robotsStatus];
 }
 // end v38 FIX-APP
 
@@ -473,6 +474,21 @@ export function turnedOffWords(notice: TurnedOffCounts): {
 export function formatCount(count: number): string {
   return count.toLocaleString('en-US');
 }
+
+// v392 FIX-T (SP v392 FIXES-392 DT3; REVIEW392-ux M1): the owner's "Warn when total >= 2000", where admins look: the
+// Sources row's warning badge, and the sheet's warning line in the warning tone (its words the shared detail's).
+/** The row's badge: "Lists 2,000 of 2,345"; null for a source whose list names under 2,000 (or that is no Workday site). */
+export function listCapBadgeText(source: Pick<AdminSourceRow, 'listTotal'>): string | null {
+  const total = source.listTotal;
+  if (typeof total !== 'number' || total < WORKDAY_LIST_STOPS_AT) return null;
+  return `Lists ${formatCount(WORKDAY_LIST_STOPS_AT)} of ${formatCount(total)}`;
+}
+
+/** The sheet's warning line among a Workday site's detail lines ("Workday lists only 2,000 of its 2,345 jobs"), or null. */
+export function listCapWarningLine(source: SourceWithSettings): string | null {
+  return source.kind === 'workday_site' ? workdayListWarningWords(source.config.listTotal) : null;
+}
+// end v392 FIX-T
 
 // v37 BOARDS (SP v37 PLAN B4, I1): Add source's BambooHR and iCIMS fields, read as the API reads them (it checks again).
 

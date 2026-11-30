@@ -115,10 +115,7 @@ export const leverAdapter = defineAdapter({
   label: 'Lever job site',
   access: 'api',
   hosts: ['api.lever.co', 'api.eu.lever.co'],
-  robotsPaths(source) {
-    const site = encodeURIComponent(leverSite(String(source.config.site ?? '')));
-    return [`/v0/postings/${site}?mode=json&skip=0&limit=${LEVER_PAGE_SIZE}`];
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     const site = leverSite(configText(source.config, 'site', 'Lever site name'));
     const host = leverHost(source.config.region);

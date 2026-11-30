@@ -173,14 +173,7 @@ export const recruiteeAdapter = defineAdapter({
   label: 'Recruitee careers site',
   access: 'api',
   hosts: ['*.recruitee.com'],
-  robotsPaths(source) {
-    try {
-      recruiteeFeedOf(source.config);
-      return ['/api/offers/', '/o/'];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const feed = recruiteeFeedOf(source.config);

@@ -241,14 +241,7 @@ export const jazzhrAdapter = defineAdapter({
   access: 'page',
   hosts: ['*.applytojob.com'],
   // The list and a posting's page (/apply/<code>/<slug>).
-  robotsPaths(source) {
-    try {
-      jazzhrCompanyOf(source.config);
-      return ['/apply', '/apply/0000000000/x'];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const company = jazzhrCompanyOf(source.config);

@@ -288,13 +288,7 @@ export const smartRecruitersAdapter = defineAdapter({
   label: 'SmartRecruiters company',
   access: 'api',
   hosts: [SMARTRECRUITERS_API_HOST], // v391 SR: the Posting API only (no page is read)
-  robotsPaths(source) {
-    try {
-      return [`/v1/companies/${encodeURIComponent(smartRecruitersCompanyOfSource(source.config))}/postings?limit=${SMARTRECRUITERS_LIST_PAGE_SIZE}&offset=0`];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const company = smartRecruitersCompanyOfSource(source.config);

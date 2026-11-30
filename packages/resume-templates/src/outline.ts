@@ -13,7 +13,7 @@ export interface OutlineLine {
 }
 
 export interface ResumeOutline {
-  /** The name, the headline and the contact line. */
+  /** The name, the headline and the contact line (and what else a template prints in its header). */
   header: OutlineLine[];
   /** One block per section, its heading first. */
   sections: OutlineLine[][];
@@ -66,15 +66,21 @@ function sectionLines(section: SectionView, uppercase: boolean): OutlineLine[] {
 export function viewOutline(view: ResumeView): ResumeOutline {
   const { header } = view;
   const uppercaseHeadings = view.design.uppercaseHeadings;
+  // v392 FIX-PERF (DP3): a section printed in the header (Midnight's summary) is in the header's lines already.
+  const columns = view.sections.filter((section) => !section.inHeader);
   const ordered = [
-    ...view.sections.filter((section) => section.column === 'main'),
-    ...view.sections.filter((section) => section.column === 'side'),
+    ...columns.filter((section) => section.column === 'main'),
+    ...columns.filter((section) => section.column === 'side'),
   ];
   return {
     header: [
       ...line('name', header.uppercaseName ? header.name.text.toUpperCase() : header.name.text),
       ...line('title', header.title?.text ?? ''),
+      // v392 TPL: what a template prints in its header besides these (Midnight's trail, summary and figures).
+      ...line('text', joined(header.trail ?? [], ' > ')),
       ...line('contact', joined(header.contacts.map((contact) => contact.text))),
+      ...line('text', header.summary ? words(header.summary.runs) : ''),
+      ...line('text', joined((header.metrics ?? []).map((metric) => `${metric.value} ${metric.label}`))),
     ],
     sections: ordered.map((section) => sectionLines(section, uppercaseHeadings)).filter((lines) => lines.length > 0),
     uppercaseHeadings,

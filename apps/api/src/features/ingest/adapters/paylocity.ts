@@ -173,13 +173,7 @@ export const paylocityAdapter = defineAdapter({
   label: 'Paylocity job board',
   access: 'page',
   hosts: [PAYLOCITY_HOST],
-  robotsPaths(source) {
-    try {
-      return [`/Recruiting/Jobs/All/${paylocityBoardOf(source.config)}`, '/Recruiting/Jobs/Details/'];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const board = paylocityBoardOf(source.config);

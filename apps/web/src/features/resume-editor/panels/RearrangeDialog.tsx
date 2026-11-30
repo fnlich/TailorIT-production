@@ -17,7 +17,7 @@ import { clsx } from 'clsx';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { effectiveTemplateId, RESUME_TEMPLATES, type ResumeDocument } from '@tailorit/shared';
-import { layoutResume, type PagePlan } from '@tailorit/resume-templates';
+import { CONTACTS_BOX_ID, contactsTitleOf, layoutResume, printsSideContacts, type PagePlan } from '@tailorit/resume-templates';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/Dialog';
 import { ArrowDownIcon, ArrowUpIcon, ArrowsLeftRightIcon, LockSimpleIcon, XIcon } from '@/components/ui/icons';
@@ -136,6 +136,35 @@ function SectionBox({
   );
 }
 
+/**
+ * v392 FIX-PERF (DP3, DP6 L4): a box that cannot move: a section a template prints in its header (Midnight's summary,
+ * with its X), or the header's contacts at the top of Blueprint's side column (as tall as on the page).
+ */
+function LockedBox({ label, height, onHide }: { label: string; height?: number; onHide?(): void }) {
+  return (
+    <div
+      role="group"
+      aria-label={`${label} (locked)`}
+      data-board-locked={label}
+      className="relative flex shrink-0 items-center justify-center rounded-control border border-border bg-surface px-5 text-center text-xs font-medium text-muted-foreground"
+      style={height === undefined ? { minHeight: MIN_BOX_PX - 6 } : { height }}
+    >
+      <LockSimpleIcon size={12} aria-hidden="true" className="absolute top-1 left-1" />
+      <span className="truncate">{label}</span>
+      {onHide ? (
+        <button
+          type="button"
+          className="absolute top-0.5 right-0.5 flex size-5 items-center justify-center rounded-tag text-muted-foreground hover:bg-pressed"
+          aria-label={`Remove ${label}`}
+          onClick={onHide}
+        >
+          <XIcon size={12} />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 /** The rest of a column on a page: a drop there goes after its last section. */
 function EndZone({ page, column }: { page: number; column: BoardColumnName }) {
   const { setNodeRef, isOver } = useDroppable({ id: `end:${page}:${column}`, data: { kind: 'end', page, column } satisfies Drop });
@@ -187,6 +216,9 @@ export function RearrangeDialog({ open, onClose, document, store }: { open: bool
     () => new Map([...layout.flows.main, ...layout.flows.side].map((box) => [box.id, box.marginTop])),
     [layout],
   );
+  // v392 FIX-PERF (DP3): the sections the template prints in its header; (DP6 L4) the side column's contacts.
+  const inHeader = layout.view.sections.filter((section) => section.inHeader).map((section) => section.ref);
+  const contactsBox = printsSideContacts(layout.view) ? { label: contactsTitleOf(layout.view).text } : null;
   const board = measured
     ? boardOf(measured.plan, columns, (id) => {
         const height = measured.heights[id];
@@ -254,11 +286,16 @@ export function RearrangeDialog({ open, onClose, document, store }: { open: bool
                 >
                   {page.page === 0 ? (
                     <div
-                      className="relative flex shrink-0 items-center justify-center rounded-control border border-border bg-surface-muted text-xs text-muted-foreground"
+                      className="relative flex shrink-0 flex-col items-center justify-center gap-1 rounded-control border border-border bg-surface-muted text-xs text-muted-foreground"
                       style={{ height: sized(measured?.heights.header ?? 0) }}
+                      data-board-locked="header"
                     >
                       <LockSimpleIcon size={12} aria-hidden="true" className="absolute top-1 left-1" />
                       Header
+                      {/* v392 FIX-PERF (DP3): a section the template prints in its header, locked there, with its X. */}
+                      {inHeader.map((ref) => (
+                        <LockedBox key={ref} label={sectionLabel(document, ref, wordings)} onHide={() => store.disableSection(ref)} />
+                      ))}
                     </div>
                   ) : null}
                   <div className="flex flex-1" style={{ gap: Math.max(4, Math.round(geometry.columnGap * scale)) }}>
@@ -270,6 +307,10 @@ export function RearrangeDialog({ open, onClose, document, store }: { open: bool
                           width: twoColumns ? Math.round((geometry[column]?.width ?? 0) * scale) : '100%',
                         }}
                       >
+                        {/* v392 FIX-PERF (DP6 L4): the header's contacts at the top of the side column, locked there. */}
+                        {page.page === 0 && column === 'side' && contactsBox ? (
+                          <LockedBox label={contactsBox.label} height={sized(measured?.heights[CONTACTS_BOX_ID] ?? 0)} />
+                        ) : null}
                         {page.columns[column].map((item) => (
                           <SectionBox
                             key={boardKey(item)}

@@ -1165,6 +1165,8 @@ export const CONSTANTS = {
   // v30 S3: a Workday career site's run (12 §3.2, §8.3): its sitemap finds postings, each posting is read on its own
   // (new ones, then the ones the sitemap no longer lists, then the ones not read for a while), and a posting closes
   // only when its own read says it is gone. Placed before CT's block, which constants-v30.test.ts keeps last.
+  // v392 WDLIST (SP v392 PLAN W-c): the site's own job list finds postings now (no sitemap); the three below keep their
+  // keys, their words say the list.
   WORKDAY_SITE_READS_PER_RUN: {
     kind: 'int', default: 200, adminEditable: true, public: false, group: 'jobs', min: 1, max: 5000,
     label: 'Workday postings read per run',
@@ -1173,12 +1175,12 @@ export const CONSTANTS = {
   WORKDAY_SITE_RECHECK_DAYS: {
     kind: 'int', default: 7, adminEditable: true, public: false, group: 'jobs', min: 1, max: 29,
     label: 'Workday postings read again (days)',
-    help: "A Workday posting its site's sitemap still lists is read again after this many days (under the unverified jobs' 30).",
+    help: "A Workday posting its site's job list still names is read again after this many days (under the unverified jobs' 30).", // v392 WDLIST
   },
   WORKDAY_SITE_UNLISTED_RECHECK_HOURS: {
     kind: 'int', default: 24, adminEditable: true, public: false, group: 'jobs', min: 1, max: 720,
-    label: 'Unlisted Workday postings read again (hours)',
-    help: "A Workday posting its site's sitemap no longer lists is read again after this many hours, to see whether it closed.",
+    label: 'Closed Workday postings read again (hours)', // v392 WDLIST
+    help: "A closed Workday posting its site's job list names again is read again after this many hours, to see whether it reopened.", // v392 WDLIST
   },
   // end v30 S3
   // v30 S4: Himalayas' daily request limit (12 §3.7: 60 a minute, 10,000 a day), shared by every Himalayas source's
@@ -1336,7 +1338,7 @@ export const CONSTANTS = {
   INGEST_HOST_MIN_INTERVAL_MS: {
     kind: 'int', default: 1000, adminEditable: true, public: false, group: 'jobs', min: 1000, max: 600_000,
     label: 'Gap between API requests (ms)',
-    help: "The least time between two requests to one API or feed host, or the host's Crawl-delay when it is longer.",
+    help: "The least time between two requests to one API or feed host, or a company site's Crawl-delay when it is longer.", // v392 ROBOTS2: no platform's
   },
   INGEST_CADENCE_HOT_HOURS: {
     kind: 'int', default: 6, adminEditable: true, public: false, group: 'jobs', min: 1, max: 168,
@@ -2941,7 +2943,7 @@ export const CONSTANTS = {
   WORKDAY_MIN_INTERVAL_MS: {
     kind: 'int', default: 3000, adminEditable: true, public: false, group: 'jobs', min: 1000, max: 600_000,
     label: 'Workday gap (ms)',
-    help: "The least time between two requests to any Workday site, as all of them share one lane (a site's Crawl-delay slows its own).",
+    help: 'The least time between two requests to any Workday site, as all of them share one lane.', // v392 ROBOTS2: no robots.txt Crawl-delay on Workday
   },
   WORKDAY_DISCOVERY_PER_HOUR: {
     kind: 'int', default: 120, adminEditable: true, public: false, group: 'jobs', min: 0, max: 3600,
@@ -3429,6 +3431,14 @@ export const CONSTANTS = {
     help: "Job pages one run of a Hireology source reads in full (one request each, on Hireology's lane); the rest wait.",
   },
   // end v391 MORE-B
+  // v392 WDLIST (SP v392 PLAN W-c; the owner, 2026-11-29: "The list tops out around 2,000 jobs"): a Workday career site's
+  // run reads its job list 20 postings a page, at most this many postings (Workday's list stops at 2,000).
+  WORKDAY_SITE_LIST_MAX: {
+    kind: 'int', default: 2000, adminEditable: true, public: false, group: 'jobs', min: 20, max: 2000,
+    label: 'Workday jobs listed per run',
+    help: "The most postings one run of a Workday career site lists (20 a request on Workday's lane; Workday's list stops at 2,000).",
+  },
+  // end v392 WDLIST
 } as const satisfies Record<string, AnyConstantSpec>;
 
 export type Constants = typeof CONSTANTS;

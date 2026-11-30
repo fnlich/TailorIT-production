@@ -209,7 +209,7 @@ export const taleoAdapter = defineAdapter({
   label: 'Taleo postings',
   access: 'page',
   hosts: ['*.taleo.net'],
-  robotsPaths: () => ['/careersection/'],
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   // Never run (links only); the identity guard first, as every new kind of read's (v30-switches.test.ts).
   async fetch(_source, ctx) {
     assertNewReadAllowed(ctx.deps, 'feed_read');

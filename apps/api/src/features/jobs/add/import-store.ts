@@ -30,6 +30,7 @@ import {
   type Limit,
 } from '@tailorit/shared';
 import { isProfileKey, linkAs } from '@tailorit/shared/sharing';
+import { neverReadReasonOfLink } from '@tailorit/shared/sourcing'; // v392 ROBOTS2 (R-f)
 import { constantsOf } from '../../../core/constants/service';
 import { nowIso, type AppDeps } from '../../../core/context';
 import type { DbQueries, DbTx } from '../../../core/db/types';
@@ -651,6 +652,9 @@ async function summaryOf(db: DbQueries, row: ImportRow, showStarter: boolean): P
   };
 }
 
+/** v392 FIX-T (DT4): an admin import row's words for a platform TailorIT never reads for want of job data (ClearCompany). */
+export const UNSUPPORTED_SITE_ADMIN_TEXT = "TailorIT doesn't read this site.";
+
 /**
  * A row's result in words: its result's, and its reason's when it has one. v35 FIX-STORE (the fix list's item 10): in
  * the words its viewer needs: an admin's import says why TailorIT could not read a link the way Admin › Review does
@@ -680,7 +684,13 @@ function outcomeMessage(
     return rowProblemText(deps, { result: 'failed', reason: row.reason, repeatsRow: null, host }) ?? label;
   }
   if (row.reason && (JOB_VERIFY_REASONS as readonly string[]).includes(row.reason) && row.result !== 'added' && row.result !== 'reposted') {
-    const reason = row.reason as JobVerifyReason;
+    // v392 ROBOTS2 (SP v392 PLAN R-f): a link of a platform TailorIT never reads for want of job data (ClearCompany's
+    // `no_posting`: Unsupported site) is worded as a site TailorIT never reads, never "no posting on the page".
+    const unsupported = row.reason === 'no_posting' && neverReadReasonOfLink(row.url) === 'no_posting';
+    // v392 FIX-T (SP v392 FIXES-392 DT4; REVIEW392-ux L3): an admin's row says so plainly (it is no job board and no
+    // sign-in page).
+    if (unsupported && admin) return `${label}: ${UNSUPPORTED_SITE_ADMIN_TEXT}`;
+    const reason = (unsupported ? 'unreadable_host' : row.reason) as JobVerifyReason;
     return `${label}: ${admin ? JOB_VERIFY_REASON_ADMIN_TEXT[reason] : constants.message(JOB_VERIFY_REASON_MESSAGE[reason])}`;
   }
   return label;

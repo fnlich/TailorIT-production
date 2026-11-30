@@ -58,9 +58,38 @@ async function docxBuffer(html: string, title: string): Promise<Buffer> {
 const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (char) => HTML_ESCAPES[char]!);
 
+/** v392 FIX-PERF (DP4): the WCAG relative luminance of a #rrggbb colour. */
+function luminanceOf(hex: string): number {
+  const channels = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255);
+  const [r, g, b] = channels.map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** v392 FIX-PERF (DP4): a #rrggbb colour's contrast with white (1 to 21). */
+export function contrastOnWhite(hex: string): number {
+  return 1.05 / (luminanceOf(hex) + 0.05);
+}
+
+/** v392 FIX-PERF (DP4): the least contrast a Word heading's colour has on the white page (WCAG AA, normal text). */
+export const DOCX_HEADING_MIN_CONTRAST = 4.5;
+/** v392 FIX-PERF (DP4): the Word headings' colour when neither design colour reads on white. */
+export const DOCX_HEADING_FALLBACK = '#1f1f1f';
+
+/**
+ * v392 FIX-PERF (DP4): the colour of the Word file's title line and headings: the design's secondary when it reads on
+ * white at 4.5:1 or more, else its primary, else near-black. A design accent made for a dark ground or an ornament
+ * (Harbor's teal, Heritage's gold) is not used as text on white.
+ */
+export function docxAccent(design: { primary: string; secondary: string }): string {
+  for (const colour of [design.secondary, design.primary]) {
+    if (/^#[0-9a-f]{6}$/i.test(colour) && contrastOnWhite(colour) >= DOCX_HEADING_MIN_CONTRAST) return colour;
+  }
+  return DOCX_HEADING_FALLBACK;
+}
+
 /**
  * The Word file's HTML: the printed lines of the resume as plain paragraphs (Word draws them in Arial), the headings in
- * the resume's accent colour. No columns, icons or inline formatting: what an applicant tracking system reads well.
+ * the resume's accent colour (v392 FIX-PERF, DP4: one that reads on white, `docxAccent`). No columns, icons or inline formatting: what an applicant tracking system reads well.
  */
 function outlineDocxHtml(outline: ResumeOutline, accent: string): string {
   const color = /^#[0-9a-f]{6}$/i.test(accent) ? accent : '#000000';
@@ -165,7 +194,7 @@ export async function exportBuiltResume(
   }
   if (format === 'docx') {
     const outline = resumeOutline(document);
-    const accent = layoutResume(document, 'static').view.design.secondary;
+    const accent = docxAccent(layoutResume(document, 'static').view.design); // v392 FIX-PERF (DP4)
     return {
       buffer: await docxBuffer(outlineDocxHtml(outline, accent), resume.label),
       mime: MIME_BY_KIND.docx,

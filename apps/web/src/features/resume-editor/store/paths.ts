@@ -49,6 +49,8 @@ export type FieldTarget =
   | { type: 'period'; list: EntryList; id: string }
   | { type: 'date'; list: EntryList; id: string }
   | { type: 'customTitle'; key: string }
+  /** v392 FIX-PERF (DP6 L4): the title over the side column's contacts (`header.contactsTitle`). */
+  | { type: 'contactsTitle' }
   | { type: 'heading'; kind: SectionKind }
   | { type: 'groupName'; group: number }
   | { type: 'chip'; list: ChipList; index: number };
@@ -127,6 +129,9 @@ export function parseFieldPath(path: unknown): FieldTarget | null {
       const field = CONTACT_FIELDS.find((candidate) => candidate === rest[0]);
       return field && rest.length === 1 ? { type: 'contact', field } : null;
     }
+    case 'header':
+      // v392 FIX-PERF (DP6 L4)
+      return rest.length === 1 && rest[0] === 'contactsTitle' ? { type: 'contactsTitle' } : null;
     case 'layout':
       return rest.length === 2 && isSectionKind(rest[0]) && rest[1] === 'heading'
         ? { type: 'heading', kind: rest[0] }
@@ -296,6 +301,7 @@ export function fieldLabel(path: string): string {
       return 'Date';
     case 'customTitle':
     case 'heading':
+    case 'contactsTitle': // v392 FIX-PERF (DP6 L4)
       return 'Section title';
     case 'groupName':
       return 'Group name';

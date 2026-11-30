@@ -1,5 +1,5 @@
 import { newReadsAllowed, type NewReadKind } from '../../core/http/identity';
-import { robotsAppliesTo } from '../../core/http/robots-exemptions'; // v391 ROBOTS (R0, R-c)
+import { robotsAppliesTo } from '../../core/http/robots-exemptions'; // v391 ROBOTS (R0, R-c); v392 ROBOTS2 (R-a, R-c): the host rule
 import { robotsForHost, type RobotsReadContext } from '../../core/http/reader/robots'; // v30 FIX-A (SEC-7)
 import { defaultSiteTransport } from '../../core/http/reader/transport'; // v30 FIX-A (SEC-7)
 import { constantsOf } from '../../core/constants/index';
@@ -339,8 +339,10 @@ export async function refreshRobotsStatuses(
   );
   let written = 0;
   // v391 ROBOTS (SP v391 PLAN R0, R-e): a source of a kind that reads its API alone asks no robots.txt: `not_applicable`,
-  // nothing read (migration 0077 wrote it on the rows of before; new sources are made so: NO_ROBOTS_KINDS).
-  const platform = rows.filter((row) => NO_ROBOTS_KINDS.includes(row.kind));
+  // nothing read (migration 0077 wrote it on the rows of before; new sources are made so: NO_ROBOTS_KINDS). v392 ROBOTS2
+  // (SP v392 PLAN R-c): every kind on a job platform's own hosts (0085), and any source on a platform's host (a career
+  // site left on a Taleo, UKG Pro or Paycom host: robotsAppliesTo, the one rule): no platform's robots.txt is read.
+  const platform = rows.filter((row) => NO_ROBOTS_KINDS.includes(row.kind) || !robotsAppliesTo(`https://${row.host!}/`));
   if (platform.length > 0) {
     written += (
       await db.run(
@@ -387,8 +389,9 @@ export async function refreshRobotsStatuses(
       const source = toSourceRecord(row);
       const adapter = ADAPTERS[source.kind];
       const listed = adapter && isDefinedAdapter(adapter) ? adapter.robotsPaths?.(source) : undefined;
-      // v391 ROBOTS (SP v391 PLAN R0, R-c): a path that is a request to the platform's job data API asks no robots.txt
-      // (core/http/robots-exemptions.ts robotsAppliesTo): only the others are judged; none left, `not_applicable`.
+      // v391 ROBOTS (SP v391 PLAN R0, R-c): a path robots.txt does not govern (core/http/robots-exemptions.ts
+      // robotsAppliesTo) is not judged; none left, `not_applicable`. v392 ROBOTS2: by host now (a platform's sources and
+      // hosts never come here: above), so every path of a company's host is judged.
       const paths = listed?.filter((path) => robotsAppliesTo(`https://${host}${path}`));
       const verdict =
         !paths

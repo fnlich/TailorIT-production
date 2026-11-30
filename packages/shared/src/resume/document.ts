@@ -195,12 +195,19 @@ export type SkillCategoryGroup = z.infer<typeof SkillCategoryGroupSchema>;
 /** The header of the on-page editor: which details it hides, the name in capitals, and the photo. */
 export const HEADER_PHOTO_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const HEADER_PHOTO_SHAPES = ['round', 'square'] as const;
+/** v392 FIX-PERF (DP6 L4): the longest title the side column's contacts may have. */
+export const HEADER_CONTACTS_TITLE_MAX = 60;
 export type HeaderPhotoShape = (typeof HEADER_PHOTO_SHAPES)[number];
 export const ResumeHeaderSchema = z.object({
   hidden: z.array(z.enum(HEADER_FIELDS)),
   uppercaseName: z.boolean().optional(),
   /** A photo is hidden until one is added; `photoId` names a row of the account's photos. */
   photo: z.object({ photoId: z.string().regex(HEADER_PHOTO_ID_PATTERN), shape: z.enum(HEADER_PHOTO_SHAPES) }).optional(),
+  /**
+   * v392 FIX-PERF (DP6 L4): the title over the contacts of a template that prints them in its side column ("Contact"
+   * when absent), renamed on the page like a section's title. One line.
+   */
+  contactsTitle: z.string().max(HEADER_CONTACTS_TITLE_MAX).optional(),
 });
 export type ResumeHeader = z.infer<typeof ResumeHeaderSchema>;
 

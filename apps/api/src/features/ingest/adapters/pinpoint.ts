@@ -208,14 +208,7 @@ export const pinpointAdapter = defineAdapter({
   label: 'Pinpoint careers site',
   access: 'api',
   hosts: ['*.pinpointhq.com'],
-  robotsPaths(source) {
-    try {
-      pinpointSiteOf(source.config);
-      return ['/postings.json', '/jobs.rss'];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const site = pinpointSiteOf(source.config);

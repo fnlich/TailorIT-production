@@ -240,14 +240,7 @@ export const careerplugAdapter = defineAdapter({
   access: 'page',
   hosts: ['*.careerplug.com'],
   // The list and a posting's page (each read under /jobs/<id>/apps/new).
-  robotsPaths(source) {
-    try {
-      careerplugCompanyOf(source.config);
-      return ['/jobs', '/jobs/0/apps/new'];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const company = careerplugCompanyOf(source.config);

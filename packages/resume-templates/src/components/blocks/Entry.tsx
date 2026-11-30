@@ -32,8 +32,10 @@ export function Bullets({ bullets, marker }: { bullets: readonly RichView[]; mar
   );
 }
 
+// v392 TPL: the parts below are exported: the heads of v3.9.2's templates are written from them (templates/v392.tsx).
+
 /** Parts of one line, with `separator` as text between them (none when null). */
-function Separated({ parts, separator }: { parts: ReactNode[]; separator: string | null }) {
+export function Separated({ parts, separator }: { parts: ReactNode[]; separator: string | null }) {
   return (
     <>
       {parts.map((part, index) =>
@@ -51,7 +53,7 @@ function Separated({ parts, separator }: { parts: ReactNode[]; separator: string
 }
 
 /** An entry's link: an <a> around its text when it is a web address. */
-function EntryLink({ link }: { link: NonNullable<EntryView['link']> }) {
+export function EntryLink({ link }: { link: NonNullable<EntryView['link']> }) {
   const { Text, links } = useSlots();
   if (!link.href) return <Text field={link} />;
   return links ? (
@@ -66,7 +68,7 @@ function EntryLink({ link }: { link: NonNullable<EntryView['link']> }) {
 }
 
 /** A short fact, after its label ("GPA: 3.7"). */
-function Detail({ detail }: { detail: DetailView }) {
+export function Detail({ detail }: { detail: DetailView }) {
   const { Text } = useSlots();
   return (
     <span className="rt-detail">
@@ -113,7 +115,7 @@ function Meta({ entry, look }: { entry: EntryView; look: BlockLook }) {
   );
 }
 
-function Details({ entry, look }: { entry: EntryView; look: BlockLook }) {
+export function Details({ entry, look }: { entry: EntryView; look: BlockLook }) {
   if (entry.details.length === 0) return null;
   const parts = entry.details.map((detail) => <Detail key={detail.path} detail={detail} />);
   return (
@@ -139,7 +141,7 @@ function StackedHead({ entry, look }: { entry: EntryView; look: BlockLook }) {
 }
 
 /** The kinds whose subtitle is an organisation: the classic head names it first ("Company" over "Role"). */
-const ORGANISATION_FIRST: ReadonlySet<EntryView['kind']> = new Set(['experience', 'education', 'volunteering']);
+export const ORGANISATION_FIRST: ReadonlySet<EntryView['kind']> = new Set(['experience', 'education', 'volunteering']);
 
 /**
  * The classic head on two lines: the organisation and the place, then the role and the dates, the place and the dates
@@ -184,7 +186,7 @@ function ClassicHead({ entry, look }: { entry: EntryView; look: BlockLook }) {
   );
 }
 
-function DatePart({ field }: { field: NonNullable<EntryView['date']> }) {
+export function DatePart({ field }: { field: NonNullable<EntryView['date']> }) {
   const { Text } = useSlots();
   return (
     <span className="rt-meta-item" data-meta="date">
@@ -193,7 +195,7 @@ function DatePart({ field }: { field: NonNullable<EntryView['date']> }) {
   );
 }
 
-function LocationPart({ field }: { field: NonNullable<EntryView['location']> }) {
+export function LocationPart({ field }: { field: NonNullable<EntryView['location']> }) {
   const { Text } = useSlots();
   return (
     <span className="rt-meta-item" data-meta="location">
@@ -202,7 +204,7 @@ function LocationPart({ field }: { field: NonNullable<EntryView['location']> }) 
   );
 }
 
-function LinkPart({ link }: { link: NonNullable<EntryView['link']> }) {
+export function LinkPart({ link }: { link: NonNullable<EntryView['link']> }) {
   return (
     <span className="rt-meta-item" data-meta="link">
       <EntryLink link={link} />

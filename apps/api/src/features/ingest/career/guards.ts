@@ -1,5 +1,6 @@
 import { siteAlias } from '@tailorit/shared';
 import type { DbQueries } from '../../../core/db/types';
+import { robotsAppliesTo } from '../../../core/http/robots-exemptions'; // v392 FIX-T (DT2): the one robots rule
 import { registrableDomain } from '../../companies/domain';
 import { createRobotsStore } from '../hosts';
 import { ROBOTS_KEEP_MS, robotsVerdict, type StoredRobots } from '../robots';
@@ -14,6 +15,9 @@ import type { CareerDeps } from './switch';
 //   no answer): nothing is read from the host this run. No fresh file: the reader reads robots.txt first itself.
 // - opt-outs: the host or a parent domain on crawl_opt_outs, or the site's company opted out (its site:<host> board
 //   alias or its domain alias, companies.do_not_fetch).
+// v392 FIX-T (SP v392 FIXES-392 DT2; REVIEW392-beh LOW-1): on a job platform's own host (robotsAppliesTo false) no kept
+// robots.txt is judged: such an address is `allowed` without a lookup, so a file kept from before v3.9.2 never skips a
+// page or stops the run.
 
 /** robots.txt's say about one address: `unknown` when no fresh file is kept (the reader then reads it first). */
 export type StoredVerdict = 'allowed' | 'disallowed' | 'unreachable' | 'unknown';
@@ -44,6 +48,7 @@ export function createRobotsCheck(deps: CareerDeps): RobotsCheck {
       } catch {
         return 'disallowed';
       }
+      if (!robotsAppliesTo(url)) return 'allowed'; // v392 FIX-T (DT2): a job platform's host asks no robots.txt
       const robots = await stored(url.hostname.toLowerCase());
       if (!robots) return 'unknown';
       const fetched = Date.parse(robots.fetchedAt);

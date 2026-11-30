@@ -70,6 +70,7 @@ import {
   isDeletable,
   isPaused,
   isUnrun,
+  listCapBadgeText, // v392 FIX-T (DT3)
   offRunNowHint,
   pausedRunNowHint,
   robotsTone,
@@ -98,7 +99,11 @@ const NO_IDS: ReadonlySet<number> = new Set();
  * sit under the source's name, so every column and the row's Run now and More actions fit without a sideways scroll
  * from a 1024 px window up.
  */
-const SOURCES_WIDE = { show: 'hidden @min-[70rem]/table:table-cell', hide: '@min-[70rem]/table:hidden' } as const;
+const SOURCES_WIDE = {
+  show: 'hidden @min-[70rem]/table:table-cell',
+  hide: '@min-[70rem]/table:hidden',
+  narrowHide: '@max-[70rem]/table:hidden', // v392 FIX-T (DT3): a part of a column a narrow table shows under the name
+} as const;
 /** v30 FIX-WEB (REV-UX UX-4): where focus goes when Clear filters goes (with the filters it cleared). */
 const SOURCES_SEARCH = 'input[aria-label="Search sources by name or host"]';
 
@@ -111,6 +116,21 @@ export function WaitingBadge({ waiting, name }: { waiting: AdminSourceRow['waiti
       <Badge tone="warning">Waiting</Badge>
       <HelpTip label={`Waiting: ${name}`}>{tip}</HelpTip>
     </span>
+  );
+}
+
+/**
+ * v392 FIX-T (SP v392 FIXES-392 DT3; REVIEW392-ux M1): a Workday career site whose list names 2,000 jobs or more:
+ * "Lists 2,000 of 2,345" in the warning tone (its sheet says it in full); nothing for any other source. In a wide table
+ * in the Status cell, in a narrow one under the name (with Terms and Robots), so it is in view without scrolling the row.
+ */
+export function ListCapBadge({ source, className }: { source: Pick<AdminSourceRow, 'listTotal'>; className?: string }) {
+  const words = listCapBadgeText(source);
+  if (!words) return null;
+  return (
+    <Badge tone="warning" icon={<WarningCircleIcon size={12} weight="fill" aria-hidden="true" />} className={className} wrap data-source-list-cap="">
+      {words}
+    </Badge>
   );
 }
 
@@ -433,6 +453,7 @@ export function SourcesTab({ onShowRuns }: { onShowRuns: (sourceId: number) => v
             <Badge tone={robotsTone(source.robotsStatus)} className={SOURCES_WIDE.hide} wrap>
               Robots: {robotsLabelOf(source)}
             </Badge>
+            <ListCapBadge source={source} className={SOURCES_WIDE.hide} /> {/* v392 FIX-T (DT3): a narrow table's */}
           </span>
         </div>
       ),
@@ -495,6 +516,7 @@ export function SourcesTab({ onShowRuns }: { onShowRuns: (sourceId: number) => v
           {/* v36 SOURCES (PLAN S8): found, never turned on. */}
           {/* v391 FIX-S (D4): with what it learnt by itself and how (a Dover company's id), to check before turning it on. */}
           {source.waitingForAdmin && <WaitingForAdminBadge name={source.name} learnt={source.learnt} />}
+          <ListCapBadge source={source} className={SOURCES_WIDE.narrowHide} /> {/* v392 FIX-T (DT3): a wide table's */}
           {failureText(source) && <span className="text-[13px] text-danger">{failureText(source)}</span>}
         </div>
       ),

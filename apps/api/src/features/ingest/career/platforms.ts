@@ -120,7 +120,7 @@ export function neverReadReasonOfBoard(board: BoardDescriptor): BoardNeverReadRe
 
 /** Why a platform is never read, in a few words (the refusal below). */
 const NEVER_READ_WHY: Record<BoardNeverReadReason, string> = {
-  robots: 'its robots.txt asks every robot not to read any page',
+  no_posting: 'its pages hold no job data TailorIT can read', // v392 ROBOTS2 (SP v392 PLAN R-f): ClearCompany's (was robots.txt's)
   bot_check: 'it checks every visitor for robots',
   needs_login: "its job sites need the employer's own login", // v391 ROBOTS: every reason a descriptor may give
 };

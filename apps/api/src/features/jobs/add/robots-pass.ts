@@ -1,4 +1,4 @@
-import { BOARD_DESCRIPTORS, isApiOnlyBoard, type BoardDescriptor } from '@tailorit/shared/sourcing';
+import { BOARD_DESCRIPTORS, isPlatformBoard, type BoardDescriptor } from '@tailorit/shared/sourcing'; // v392 ROBOTS2: isPlatformBoard
 import { nowIso, type AppDeps } from '../../../core/context';
 import type { DailyStep } from '../../../core/feature';
 import { queueJobLinks } from './queue';
@@ -18,6 +18,11 @@ import { queueJobLinks } from './queue';
 // badge with no Retry read (Admin › Review NO_RETRY_BADGES). Done, the pass writes app_settings `v391:robots-verifications`
 // with the platforms it did and what it re-opened; a platform that leaves the never-read rule later is done at the next
 // pass (its kind is not on the list). Idempotent: a note re-opened is `robots` no more, a queued read is queued once.
+// v392 ROBOTS2 (SP v392 PLAN R-e; the owner, 2026-11-29: no robots.txt for any ATS platform): the pass widens to every
+// read kind with hosts of its own (isPlatformBoard, not never-read): Workday's two kinds, iCIMS, BambooHR, Teamtailor and
+// every kind that reads pages, under the same mark (its kinds list: the 17 kinds v3.9.1 did are not done again; the
+// others are done at the next pass). Only career sites, a company's own pages and Bullhorn's portals (a company's site)
+// produce `robots` now. Links still waiting in the queue need nothing: they are read without robots.txt when due.
 
 /** The pass's mark (app_settings). */
 export const ROBOTS_PASS_MARK = 'v391:robots-verifications';
@@ -35,12 +40,12 @@ interface RobotsPassMark {
 }
 
 /**
- * The board kinds whose `robots` notes the pass re-opens, with their link hosts' pattern: every kind that reads its API
- * alone (isApiOnlyBoard, not never-read), in the registry's order.
+ * The board kinds whose `robots` notes the pass re-opens, with their link hosts' pattern: v392 ROBOTS2 (R-e): every kind
+ * TailorIT reads on hosts of its own (isPlatformBoard, not never-read), in the registry's order.
  */
 export function robotsPassBoards(): Array<{ kind: string; hosts: string }> {
   return (BOARD_DESCRIPTORS as readonly BoardDescriptor[])
-    .filter((board) => isApiOnlyBoard(board) && !board.neverRead)
+    .filter((board) => isPlatformBoard(board) && !board.neverRead)
     .map((board) => ({ kind: board.kind, hosts: board.hosts! }));
 }
 

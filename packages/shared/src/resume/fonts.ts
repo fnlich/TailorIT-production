@@ -13,6 +13,10 @@ export const RESUME_FONT_PAIR_IDS = [
   'tinos-ptsans',
   'volkhov-ptsans',
   'gelasio-ptsans',
+  // v392 TPL: the faces of the five templates after the owner's 2026-11-29 designs.
+  'poppins-opensans',
+  'opensans',
+  'gelasio',
 ] as const;
 export type ResumeFontPairId = (typeof RESUME_FONT_PAIR_IDS)[number];
 export const DEFAULT_FONT_PAIR_ID: ResumeFontPairId = 'rubik-inter';
@@ -151,6 +155,17 @@ const volkhov: FontFace = {
   subsets: ['latin'],
   file: 'volkhov',
 };
+// v392 TPL: a geometric sans for the headings of Blueprint and Midnight (their designs' Montserrat- and Poppins-like
+// names). Its files are static: regular and bold, latin and latin-ext (the cover letters bundled them first).
+const poppins: FontFace = {
+  family: 'Poppins',
+  stack: '"Poppins", sans-serif',
+  weights: REGULAR_BOLD,
+  italic: true,
+  serif: false,
+  subsets: WESTERN,
+  file: 'poppins',
+};
 const gelasio: FontFace = {
   family: 'Gelasio',
   stack: '"Gelasio", Georgia, serif',
@@ -174,6 +189,11 @@ export const RESUME_FONT_PAIRS: readonly FontPair[] = [
   { id: 'tinos-ptsans', label: 'Tinos + PT Sans', hint: 'Times New Roman-like font', heading: tinos, body: ptSans },
   { id: 'volkhov-ptsans', label: 'Volkhov + PT Sans', heading: volkhov, body: ptSans },
   { id: 'gelasio-ptsans', label: 'Gelasio + PT Sans', hint: 'Georgia-like font', heading: gelasio, body: ptSans },
+  // v392 TPL: the pairs of the five templates after the owner's 2026-11-29 designs (Blueprint and Midnight; Harbor,
+  // whose design is in Fira Sans, which is not bundled; Heritage's book serif throughout).
+  { id: 'poppins-opensans', label: 'Poppins + Open Sans', heading: poppins, body: openSans },
+  { id: 'opensans', label: 'Open Sans', heading: openSans, body: openSans },
+  { id: 'gelasio', label: 'Gelasio', hint: 'Georgia-like serif throughout', heading: gelasio, body: gelasio },
 ];
 
 const FONT_PAIR_BY_ID = Object.fromEntries(RESUME_FONT_PAIRS.map((pair) => [pair.id, pair])) as Readonly<

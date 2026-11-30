@@ -14,7 +14,7 @@ import {
   type UnverifiedApproval,
   type UnverifiedLinkDetail,
 } from '@tailorit/shared';
-import { isNeverReadLink } from '@tailorit/shared/sourcing'; // v38 FIX-APP (ux L3)
+import { neverReadReasonOfLink } from '@tailorit/shared/sourcing'; // v38 FIX-APP (ux L3); v392 ROBOTS2 (R-f): its reason
 import { adminRouter, PositiveId } from '../../../core/admin/index';
 import { actorOf, requireUser, userOf } from '../../../core/auth/guards'; // v33 SHARE-6: actorOf
 import { constantsOf } from '../../../core/constants/service';
@@ -101,10 +101,12 @@ export function addJobResultOf(deps: Deps, outcome: AddJobByLinkOutcome, retry =
 
 /**
  * v38 FIX-APP (REVIEW38-ux L3): an outcome on a site TailorIT never reads: a reason that is the platform's lasting answer
- * (a bot check on every page, the employer's own login), or a link on a platform it never reads (SuccessFactors' robots).
+ * (a bot check on every page, the employer's own login), or a link on a platform it never reads answering that
+ * platform's own reason (v392 ROBOTS2, SP v392 PLAN R-f: its descriptor's `neverRead`, ClearCompany's `no_posting`).
  */
 function neverRead(outcome: Pick<AddJobByLinkOutcome, 'reason' | 'url'>): boolean {
-  return outcome.reason === 'bot_check' || outcome.reason === 'needs_login' || (outcome.reason === 'robots' && isNeverReadLink(outcome.url));
+  if (outcome.reason === 'bot_check' || outcome.reason === 'needs_login') return true;
+  return outcome.reason != null && outcome.reason === neverReadReasonOfLink(outcome.url);
 }
 
 // v34 FANOUT (the FANOUT review, spec 16): one set of reads under way per app, shared with Add job to profiles

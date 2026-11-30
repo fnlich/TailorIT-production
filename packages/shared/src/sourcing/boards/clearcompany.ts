@@ -8,6 +8,9 @@ import { boardHostOf, boardSegmentsOf, configWords, DNS_LABEL, tenantLabelOf, te
 // host disallows every path for every robot (`User-agent: *`, `Disallow: /`), so TailorIT never reads them: a link is
 // recognised and cleaned (/apply, an application's own uuid and the query dropped: the posting's page), and its verdict is
 // can't read (`robots`), with no request (the API part). No company list is read.
+// v392 ROBOTS2 (SP v392 PLAN R-f): no platform's robots.txt is asked any more, but ClearCompany stays never read: each of
+// its pages is one script shell and no job API is known (SP v391 EVIDENCE-2), so a link's verdict is `no_posting` (its
+// badge "ClearCompany · Unsupported site"), still with no request.
 
 /** A company's host (never ClearCompany's cc- file hosts: the extension's rule), one DNS label. */
 const CLEARCOMPANY_HOSTS = String.raw`^(?!cc-)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.clearcompany\.com$`;
@@ -75,7 +78,7 @@ export const CLEARCOMPANY_BOARD = defineBoard({
   lane: { key: 'clearcompany.lane', label: 'ClearCompany (all companies)', name: 'ClearCompany' },
   detail: (config) =>
     configWords(config, 'company') ? `Company ${configWords(config, 'company')} (${configWords(config, 'company')}.clearcompany.com)` : null,
-  neverRead: 'robots', // v391 ROBOTS (SP v391 PLAN R-g): never read: kept until its own reader lands
+  neverRead: 'no_posting', // v391 ROBOTS (R-g); v392 ROBOTS2 (SP v392 PLAN R-f): no job data TailorIT can read (was `robots`)
   examples: [
     {
       link: 'https://acmerobotics.clearcompany.com/careers/jobs/1a2b3c4d-5e6f-0a7b-8c9d-0e1f2a3b4c5d/apply?jr_id=0a1b2c3d4e5f60718293a4b5',

@@ -99,9 +99,7 @@ export const ashbyAdapter = defineAdapter({
   label: 'Ashby job board',
   access: 'api',
   hosts: ['api.ashbyhq.com'],
-  robotsPaths(source) {
-    return [`/posting-api/job-board/${encodeURIComponent(ashbyBoard(String(source.config.board ?? '')))}?includeCompensation=true`];
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     const board = ashbyBoard(configText(source.config, 'board', 'Ashby job board name'));
     const url = `${ASHBY_API}/${encodeURIComponent(board)}?includeCompensation=true`;

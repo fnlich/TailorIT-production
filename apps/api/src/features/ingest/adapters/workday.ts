@@ -2,17 +2,18 @@ import { COUNTRIES, parseLocations, type ParsedLocation, type WorkArrangement } 
 import { unsafeWorkdaySegment, WORKDAY_PATH_MAX, type AddablePosting, type WorkdayPostingRef } from '@tailorit/shared/autofill';
 import { isWorkdayHost, workdayTenant } from '@tailorit/shared/sourcing'; // v38 FRAME: the board registry's rules
 import type { IngestHttp } from '../http';
-import { assertRobotsAllow } from '../robots';
 import { IngestError, type RawPosting } from '../types';
 import { arrangementOf, isRecord, nameFromSlug, str, type Json } from './common';
 import { defineAdapter } from './define';
 
 // Workday postings (autofill API version 5), read one at a time: never a whole career site. Add job reads the posting
 // a page shows, and the daily liveness check asks again for the postings only an Add job source lists, both through
-// GET https://<host>/wday/cxs/<tenant>/<site>/job/<location>/<slug>_<reqId>, the JSON read the posting's own page
-// makes (its candidate site is a single-page application over it). Before it, the host's robots.txt must allow both
-// that read's path and the posting page's (robots.ts: a tenant that disallows one of its career sites keeps its
-// postings out). The answer is capped (WORKDAY_ANSWER_MAX_BYTES) and its fields checked, as every board's are. A
+// GET https://<host>/wday/cxs/<tenant>/<site>/job/<location>/<slug>_<reqId> (Accept: application/json), the JSON read
+// the posting's own page makes (its candidate site is a single-page application over it); its description is
+// `jobDescription` (HTML). v392 WDLIST (SP v392 PLAN W-a; the owner, 2026-11-29: "don't rely on robots.txt" for
+// Workday's job list and job description): the read asks no robots.txt of its own (the ingest client's robots policy is
+// the one place that decides, core/http/robots-exemptions.ts). The answer is capped (WORKDAY_ANSWER_MAX_BYTES) and its
+// fields checked, as every board's are. A
 // Workday source is never run: its config names the tenant alone (`tenant`, and `companyName` once Workday named the
 // company), and each posting's site and name come from its job's own link.
 
@@ -303,11 +304,11 @@ function isPostingOf(info: Json, ref: WorkdayRef): boolean {
 }
 
 /**
- * One posting read from Workday (at most WORKDAY_ANSWER_MAX_BYTES), its host's robots.txt asked first, both reads kept
- * on Workday's hosts: gone when Workday answers 404 or 410, an error code instead of a posting, or a posting no longer
- * posted. Throws RobotsRefusal when the robots.txt keeps the read out or cannot be read, IngestHttpError when Workday
- * fails or the answer runs over the cap, and IngestError when the address is not one TailorIT reads (a segment that
- * would change the read's path, a path over WORKDAY_PATH_MAX) or the answer is not that posting.
+ * One posting read from Workday (at most WORKDAY_ANSWER_MAX_BYTES), kept on Workday's hosts: gone only on a positive
+ * sign, when Workday answers 404 or 410, an error code instead of a posting, or a posting no longer posted. Throws
+ * IngestHttpError when Workday fails or the answer runs over the cap, and IngestError when the address is not one
+ * TailorIT reads (a segment that would change the read's path, a path over WORKDAY_PATH_MAX) or the answer is not that
+ * posting. v392 WDLIST (W-a): no robots.txt of its own (it was asked first until v3.9.1).
  */
 export async function readWorkdayPosting(
   http: IngestHttp,
@@ -319,12 +320,6 @@ export async function readWorkdayPosting(
   if ((ref.location !== '' && unsafeWorkdaySegment(ref.location)) || unsafeWorkdaySegment(ref.posting) || pagePath(ref).length > WORKDAY_PATH_MAX) {
     throw new IngestError('TailorIT does not read a Workday posting from this address.');
   }
-  // Workday reads its career sites' names in any case, so a rule written in one case keeps the others out too.
-  await assertRobotsAllow(http, ref.host, [cxsPath(ref), pagePath(ref)], {
-    signal,
-    ignoreCase: true,
-    allowRedirectHost: isWorkdayHost,
-  });
   const answer = await http.getJson(workdayPostingUrl(ref), {
     signal,
     allow: [404, 410],

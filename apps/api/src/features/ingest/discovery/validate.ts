@@ -215,7 +215,10 @@ async function readBoard(
         needsPayCheck: () => false,
         listingOnly: true,
       });
-      return { kind: 'listed', open: result.postings.length, config };
+      // v392 WDLIST (SP v392 PLAN W-d, W-e): a list read a page of (a Workday career site's) counts its open jobs by its
+      // own total, and its warning (Workday's list stops at 2,000) goes to discovery's log.
+      if (result.warning) deps.log.info(`[discovery] ${candidate.kind} "${candidate.name}": ${result.warning}`);
+      return { kind: 'listed', open: result.listTotal ?? result.postings.length, config };
     } catch (error) {
       if (signal.aborted) throw error;
       if (error instanceof HostHeldError) return { kind: 'held', until: error.until };

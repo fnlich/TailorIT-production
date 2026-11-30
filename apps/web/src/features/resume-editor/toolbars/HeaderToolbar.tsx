@@ -54,6 +54,14 @@ export function HeaderToolbar({
                 onCheckedChange={(shown) => commands.setHeaderField(toggle.key, toggle.label, shown)}
               />
             ))}
+            {/* v392 FIX-PERF (DP3): a summary printed in the header is the Summary section, switched here too. */}
+            {tools.summary ? (
+              <Checkbox
+                label={tools.summary.name}
+                checked={tools.summary.shown}
+                onCheckedChange={(shown) => (shown ? commands.addSection('summary', null) : commands.removeSection('summary'))}
+              />
+            ) : null}
           </PanelGroup>
           <PanelGroup className="border-t border-border pt-3">
             <Checkbox label="Name in capitals" checked={tools.uppercaseName} onCheckedChange={commands.setUppercaseName} />

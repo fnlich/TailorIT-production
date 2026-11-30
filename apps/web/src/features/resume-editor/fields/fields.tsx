@@ -29,6 +29,12 @@ function EditableText({ field, as: Tag = 'span', className }: TextSlotProps) {
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element || element.textContent === field.text || bridge.isBehind(field.path)) return;
+    // v392 FIX-PERF: the page's text is trimmed, so a space just typed at the end of the field being typed in (the
+    // browser's no-break space) is no difference to write back: writing it would put the caret at the field's start
+    // (a draw for another reason, such as the editor's words arriving, landed between "Ada " and "Lovelace").
+    if (element === element.ownerDocument.activeElement && (element.textContent ?? '').replace(/\u00a0/g, ' ').trim() === field.text) {
+      return;
+    }
     element.textContent = field.text;
   }, [bridge, field.path, field.text]);
 

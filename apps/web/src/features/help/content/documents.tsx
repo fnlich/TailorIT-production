@@ -32,6 +32,11 @@ function Resumes() {
           <Ui>The editor</Ui>: you type on the resume itself and it saves as you go. Rearrange the sections, switch
           templates, change the design and font, preview, and download a PDF or Word file.
         </li>
+        {/* v392 FIX-PERF (owner choice): where Midnight's figures come from. */}
+        <li>
+          <Ui>Midnight</Ui>&apos;s header figures: your years of experience, and each Strength titled &quot;value — label&quot;
+          (a figure, a dash, then what it counts); such a strength shows as a figure instead of under Strengths.
+        </li>
         <li>
           <Ui>What TailorIT reads</Ui> from each resume: your main and soft skills, roles, certifications, industries and
           years of experience. Jobs are matched against it.

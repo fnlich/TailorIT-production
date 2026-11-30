@@ -19,8 +19,8 @@ import type { IngestStore } from './store';
 // their postings inside their own runs.
 //
 // The links read here: Greenhouse, Lever, Ashby (the board's listing, read once per call), Workable (the posting's own
-// address; one no longer published is gone) and Workday (the read its job's own page makes, its host's robots.txt asked
-// first); never a page job's (nothing reads those again). A posting still there is stored as a run stores it (its
+// address; one no longer published is gone) and Workday (the read its job's own page makes; v392 WDLIST: no robots.txt
+// of its own); never a page job's (nothing reads those again). A posting still there is stored as a run stores it (its
 // last-verified time moves on, and the link's liveness_checked_at); a gone one changes nothing here.
 
 /** What a source Add job made carries in its config (`addedBy`): v31 FIX-LINK, kept in types.ts (the store reads it). */

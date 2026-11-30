@@ -4,7 +4,7 @@ import type { PageGeometry } from '../paginate/paginate';
 // Where things sit on the page, in CSS px at the page's width: the margins, the columns and the gaps. The layout draws
 // from these numbers and the paginator counts with the same ones, so neither reads a computed style.
 
-/** Between the main and the side column. */
+/** Between the main and the side column, unless the template sets its own (`columnGapPx`). */
 export const COLUMN_GAP_PX = 24;
 /** Between pages in the editor; 0 in print. */
 export const EDITOR_PAGE_GAP_PX = 24;
@@ -58,14 +58,16 @@ export function resumeGeometry(design: ResolvedDesign, spec: ResumeTemplateSpec)
   if (spec.columns === 1 || !spec.side || design.columnRatio <= 0) {
     return { ...base, columnGap: 0, main: { x: margin, width: contentWidth }, side: null };
   }
-  const sideWidth = px((contentWidth - COLUMN_GAP_PX) * design.columnRatio);
-  const mainWidth = px(contentWidth - COLUMN_GAP_PX - sideWidth);
+  // v392 TPL: a template may set its own gap (room for a band behind the side column, or a line between the columns).
+  const gap = spec.columnGapPx ?? COLUMN_GAP_PX;
+  const sideWidth = px((contentWidth - gap) * design.columnRatio);
+  const mainWidth = px(contentWidth - gap - sideWidth);
   const sideOnLeft = spec.side.position === 'left';
   return {
     ...base,
-    columnGap: COLUMN_GAP_PX,
-    main: { x: sideOnLeft ? px(margin + sideWidth + COLUMN_GAP_PX) : margin, width: mainWidth },
-    side: { x: sideOnLeft ? margin : px(margin + mainWidth + COLUMN_GAP_PX), width: sideWidth },
+    columnGap: gap,
+    main: { x: sideOnLeft ? px(margin + sideWidth + gap) : margin, width: mainWidth },
+    side: { x: sideOnLeft ? margin : px(margin + mainWidth + gap), width: sideWidth },
   };
 }
 

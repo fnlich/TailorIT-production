@@ -51,8 +51,8 @@ export function defineBoard<const K extends string>(spec: BoardDescriptor<K>): B
   }
   // v391 ROBOTS (SP v391 PLAN R0): an API endpoint's hosts are a portable pattern anchored at both ends, its path a
   // portable pattern anchored at the path's start with its first segment written out (no catch-all), its query one
-  // `<name>=<value>`; a kind that obeys robots.txt (Workday's) has none; one that reads its API alone names some.
-  if (spec.obeysRobots && spec.apiEndpoints?.length) throw new Error(`${where}: a kind that obeys robots.txt has no API endpoint exempt from it.`);
+  // `<name>=<value>`; one that reads its API alone names some. v392 ROBOTS2 (SP v392 PLAN R-b): no kind obeys robots.txt
+  // (`obeysRobots` is gone); an endpoint's hosts make a host a platform's (./index.ts isPlatformHost).
   for (const api of spec.apiEndpoints ?? []) {
     const hosts = api.hosts ?? spec.hosts;
     if (!hosts || !isPortableHostPattern(hosts) || !hosts.startsWith('^') || !hosts.endsWith('$')) {
@@ -67,7 +67,6 @@ export function defineBoard<const K extends string>(spec: BoardDescriptor<K>): B
     }
   }
   if (spec.readsApiOnly && !spec.apiEndpoints?.length) throw new Error(`${where}: a kind that reads its API alone names its API endpoints.`);
-  if (spec.obeysRobots && spec.neverRead) throw new Error(`${where}: a never-read kind reads nothing, so it obeys no robots.txt.`);
   if (spec.neverRead && spec.hosts === null) throw new Error(`${where}: a never-read kind needs its hosts (the requests refused).`);
   // end v391 ROBOTS
   if (spec.parseLinkFirst && !spec.parseLink) throw new Error(`${where}: its own link reader comes first, so it needs one (parseLink).`); // v391 SR

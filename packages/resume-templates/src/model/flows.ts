@@ -1,6 +1,6 @@
 import type { SectionKind } from '@tailorit/shared';
 import type { BoxSpec } from '../paginate/paginate';
-import type { EntryView, ResumeView, SectionView, SkillGroupView } from './view';
+import type { ContactView, EntryView, ResumeView, SectionView, SkillGroupView, TextView } from './view';
 
 // The view as the boxes each column flows through: a heading per section, then one box per entry, per row of short
 // entries, per skill group or per paragraph. A box never splits, so this is where the page-break points are decided.
@@ -36,7 +36,12 @@ export type BoxContent =
   | { type: 'row'; section: SectionView; entries: EntryView[] }
   | { type: 'summary'; section: SectionView }
   | { type: 'skills'; section: SectionView; group: SkillGroupView; index: number }
-  | { type: 'chips'; section: SectionView };
+  | { type: 'chips'; section: SectionView }
+  /**
+   * v392 TPL: the contact details at the top of the side column (`header.contactsAt: 'side'`), under their own title.
+   * They are the header's fields: no section of the layout holds them.
+   */
+  | { type: 'contacts'; title: TextView; contacts: readonly ContactView[] };
 
 export interface FlowBox extends BoxSpec {
   /** The space above it, dropped when it starts a page (the paginator shortens the spacer instead). */
@@ -54,6 +59,8 @@ export type ResumeFlows = Record<FlowName, FlowBox[]>;
  */
 export function boxSignature(box: FlowBox): string {
   const { content } = box;
+  // v392 TPL: the side column's contacts read only their own fields.
+  if (content.type === 'contacts') return JSON.stringify([box.id, box.role, box.marginTop, content.type, content.title, content.contacts]);
   const { body, ...section } = content.section;
   const own =
     content.type === 'entry'
@@ -70,6 +77,34 @@ export function boxSignature(box: FlowBox): string {
 
 /** The id of a section heading's box; the repeated copy on a continuation page refers to it. */
 export const headingBoxId = (ref: string) => `h:${ref}`;
+
+/**
+ * v392 TPL: the group (and the box id) of the contact details a template prints at the top of its side column. Not a
+ * section ref: the page wraps it as a part of the header (`data-rt-part`), and the Rearrange board leaves it out.
+ */
+export const CONTACTS_GROUP = '@contacts';
+export const CONTACTS_BOX_ID = 'c:contacts';
+/** v392 TPL: the contacts' title in the side column (v392 FIX-PERF, DP6 L4: unless the person renamed it). */
+export const CONTACTS_TITLE = 'Contact';
+/** v392 FIX-PERF (DP6 L4): the field the side column's contacts title is stored in (the header's). */
+export const CONTACTS_TITLE_PATH = 'header.contactsTitle';
+
+/** v392 FIX-PERF (DP6 L4): the contacts' title as the page draws it: the person's, else "Contact" (a placeholder to type over). */
+export function contactsTitleOf(view: ResumeView): TextView {
+  const stored = view.header.contactsTitle ?? '';
+  return { path: CONTACTS_TITLE_PATH, text: stored || (view.mode === 'edit' ? '' : CONTACTS_TITLE), placeholder: CONTACTS_TITLE };
+}
+
+/** v392 TPL: whether the page prints the contacts at the top of its side column (and so not in its header). */
+export function printsSideContacts(view: ResumeView): boolean {
+  return (
+    view.spec.header.contactsAt === 'side' &&
+    view.spec.columns === 2 &&
+    view.spec.side !== null &&
+    view.design.columnRatio > 0 &&
+    view.header.contacts.length > 0
+  );
+}
 
 function chunk<T>(items: readonly T[], size: number): T[][] {
   const rows: T[][] = [];
@@ -110,7 +145,20 @@ function sectionBoxes(section: SectionView): Array<Omit<FlowBox, 'marginTop' | '
 /** The boxes of every column, in order. A one-column template has an empty side flow. */
 export function buildFlows(view: ResumeView, spacing: TemplateSpacing): ResumeFlows {
   const flows: ResumeFlows = { main: [], side: [] };
+  // v392 TPL: the contacts first in the side column, for a template that prints them there.
+  if (printsSideContacts(view)) {
+    flows.side.push({
+      id: CONTACTS_BOX_ID,
+      flow: 'side',
+      role: 'block',
+      group: CONTACTS_GROUP,
+      marginTop: 0,
+      content: { type: 'contacts', title: contactsTitleOf(view), contacts: view.header.contacts },
+    });
+  }
   for (const section of view.sections) {
+    // v392 FIX-PERF (DP3): a section the template prints in its header has no box of the columns.
+    if (section.inHeader) continue;
     const flow = flows[section.column];
     flow.push({
       id: headingBoxId(section.ref),

@@ -161,6 +161,9 @@ function AddJob() {
           pay. A job on a company&apos;s own careers page that shows a Greenhouse or Ashby job board (its link has gh_jid= or
           ashby_jid=) is read from that board. Apply opens the board&apos;s own page for the job (for a Greenhouse board,
           Greenhouse&apos;s application form), and adding the company&apos;s link again finds the same job.{' '}
+          {/* v392 EMBED (SP v392 PLAN E5-e): Greenhouse's EU boards. */}
+          A Greenhouse EU board&apos;s link (job-boards.eu.greenhouse.io) is read from Greenhouse too and keeps its EU link;
+          auto-apply does not take EU boards yet.{' '}
           {/* v391 DOVER (SP v391 PLAN K-dover): Dover's links, read through its job API. */}
           A Dover job&apos;s link (jobs.dover.com, or app.dover.com/apply/...) is read from Dover&apos;s job API, with its
           application&apos;s questions.{' '}
@@ -175,16 +178,15 @@ function AddJob() {
           sites often do), Add job says when to try again and keeps nothing. A posting that doesn&apos;t name its company (some
           ADP, Oracle, UKG, UKG Ready, SuccessFactors, HiBob, Dayforce, Paycom and Paylocity postings) asks you for it: type the company and TailorIT adds the job. Some job sites
           TailorIT doesn&apos;t read at all
-          (their terms say no, the site doesn&apos;t allow automated reading or checks for robots, or the employer&apos;s job site
+          (their terms say no, the site checks for robots or holds no job data TailorIT can read, or the employer&apos;s job site
           needs its own login): Add job says which, and you add the title and company to save such a job for yourself (it
           stays yours, with no Retry read).{' '}
           {/* v391 SR (SP v391 PLAN K-sr) */}
           A SmartRecruiters link (its one-click application too) is read from SmartRecruiters&apos; job API and kept as
           jobs.smartrecruiters.com/&lt;Company&gt;/&lt;job id&gt;; its other links find the same job.{' '}
-          {/* v391 ROBOTS (SP v391 PLAN R0, R-l): the robots policy, said once in the guide. */}
-          TailorIT reads a job platform&apos;s job data through its API first (Greenhouse&apos;s, Lever&apos;s, SmartRecruiters&apos;
-          and the like), without asking robots.txt, Workday aside; any page (a platform&apos;s job pages, a company&apos;s own site
-          and its careers pages) is read only where its robots.txt allows it. You can add{' '}
+          {/* v391 ROBOTS (SP v391 PLAN R0, R-l): the robots policy, said once in the guide. v392 ROBOTS2 (SP v392 PLAN R-g). */}
+          Job platforms (Greenhouse, Workday, iCIMS and the like) are read without asking robots.txt, their job pages too; a
+          company&apos;s own site and its careers pages are read only where its robots.txt allows it. You can add{' '}
           {get('JOB_ADDS_PER_HOUR')} links an hour.
         </li>
         <li>

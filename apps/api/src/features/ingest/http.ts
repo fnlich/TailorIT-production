@@ -1,4 +1,5 @@
 import { assertOutboundAllowed, assertRedirectAllowed, crossOriginHeaders, MAX_REDIRECTS, OutboundRefusedError } from '../../core/http/outbound';
+import { assertPostAllowed } from '../../core/http/post-endpoints'; // v392 WDLIST (SP v392 PLAN W-b)
 import { isAddressRefused } from '../../core/http/reader/address'; // v39 FIX-P (beh-L2)
 import type { SiteAnswer, SiteTransport } from '../../core/http/reader/transport'; // v39 FIX-P (beh-L2)
 import { isRobotsExempt } from '../../core/http/robots-exemptions';
@@ -44,6 +45,8 @@ function assertNotNeverRead(address: string | URL): void {
 //     platform's job data API (core/http/robots-exemptions.ts robotsAppliesTo; never Workday's);
 //   - every answer read to at most `maxBytes` (INGEST_ANSWER_MAX_BYTES for the service's reads); gzip is accepted
 //     (fetch asks for it and unpacks it).
+// v392 WDLIST (SP v392 PLAN W-b): every request is a GET but the one POST core/http/post-endpoints.ts allows (Workday's
+// job list: postJson), checked there before it is sent and then sent as a GET is, with no redirect followed.
 //
 // v30 FIX-A (REV-SEC SEC-1, SEC-6): a redirect hop is a request of its own. Each hop takes its own host's turn (the
 // pace, and a held or backed-off host refuses it), asks robots.txt for its own path (a disallowed hop is refused), and
@@ -248,8 +251,32 @@ export interface GetJsonOptions {
   headers?: Readonly<Record<string, string>>;
 }
 
+/**
+ * v392 WDLIST (SP v392 PLAN W-b): a POST's options: the GET's, less everything a POST may not use. No `headers` (so no
+ * Cookie or credential header can be added), no conditional GET, no robots switch, no redirect rule (a POST follows
+ * none), no address-checked way out (its hosts are a platform's own).
+ */
+export interface PostJsonOptions {
+  signal?: AbortSignal;
+  /** Statuses answered instead of thrown (404: Workday has no such career site). */
+  allow?: readonly number[];
+  /** The most bytes of the answer read (as GetJsonOptions.maxBytes). */
+  maxBytes?: number;
+  /** Told the answer's size and validators (a run counts its requests and bytes). */
+  meta?: (meta: HttpAnswerMeta) => void;
+}
+
 export interface IngestHttp {
   getJson(url: string, options?: GetJsonOptions): Promise<HttpAnswer>;
+  /**
+   * v392 WDLIST (SP v392 PLAN W-b; the owner's one POST: Workday's job list): a POST of `body` as JSON, sent only when
+   * core/http/post-endpoints.ts allows that address and that body (else OutboundRefusedError, nothing sent). The rest is
+   * getJson's: the host's (the lane's) turn and pace, the robots policy's one decision, a 401, 403 or bot check a hold and
+   * a stop, a 429 a pause (never tried again on a lane), a 5xx tried again, the size cap. It never follows a redirect (a
+   * 3xx is a failure), takes no headers and sends no cookie. Optional: a client without it cannot list Workday (a test's
+   * fake, a wrapper that does not forward it).
+   */
+  postJson?(url: string, body: unknown, options?: PostJsonOptions): Promise<HttpAnswer>;
 }
 
 export interface IngestHttpOptions {
@@ -608,7 +635,11 @@ export function createIngestHttp(options: IngestHttpOptions): IngestHttp {
     return Buffer.concat(chunks).toString('utf8');
   }
 
-  async function getJson(url: string, request: GetJsonOptions = {}): Promise<HttpAnswer> {
+  /**
+   * One request and its answer: a GET (getJson), or v392 WDLIST's one allowed POST (`post`: its body as sent, already
+   * checked by postJson against core/http/post-endpoints.ts).
+   */
+  async function exchange(url: string, request: GetJsonOptions = {}, post: { body: string } | null = null): Promise<HttpAnswer> {
     const { signal, allow = [], text: asText, allowRedirectHost, etag, lastModified, meta } = request;
     const maxBytes = request.maxBytes ?? clientMaxBytes();
     assertOutboundAllowed(url);
@@ -642,6 +673,7 @@ export function createIngestHttp(options: IngestHttpOptions): IngestHttp {
       'User-Agent': options.userAgent,
       Accept: request.accept ?? (asText ? 'text/plain' : 'application/json'), // v37 FIX-37A (F7)
     };
+    if (post) headers['Content-Type'] = 'application/json'; // v392 WDLIST: the POST's JSON body
     if (etag) headers['If-None-Match'] = etag;
     if (lastModified) headers['If-Modified-Since'] = lastModified;
     /** The request's own headers' names (they never follow a hop to another origin: SEC-1). */
@@ -664,7 +696,9 @@ export function createIngestHttp(options: IngestHttpOptions): IngestHttp {
       // v30 FIX-A: the host is given back however the attempt ends.
       try {
         try {
-          response = await fetchFollowing(url, { headers, signal: combined }, hop, {
+          // v392 WDLIST: a POST carries its checked body, and follows no redirect (followRedirects false: postJson).
+          const init: RequestInit = post ? { method: 'POST', headers, body: post.body, signal: combined } : { headers, signal: combined };
+          response = await fetchFollowing(url, init, hop, {
             allowHost: allowRedirectHost,
             robots: request.robots !== false,
             added,
@@ -743,6 +777,10 @@ export function createIngestHttp(options: IngestHttpOptions): IngestHttp {
           lastModified: response.headers.get('Last-Modified'),
         });
         if (response.status === 304 && (etag || lastModified)) return { status: 304, data: null };
+        // v392 WDLIST (SP v392 PLAN W-b): a POST follows no redirect, and a redirect is no answer to it.
+        if (post && response.status >= 300 && response.status < 400) {
+          throw new IngestHttpError(`${hop.host} redirected the list request (HTTP ${response.status}); TailorIT follows no redirect of a POST.`, response.status, url);
+        }
         // v38 ATS-C: a redirect not followed is the answer, with the address it names.
         if (request.followRedirects === false && response.status >= 300 && response.status < 400) {
           return { status: response.status, data: asText ? text : null, location: resolvedLocation(response.headers.get('Location'), url) };
@@ -765,7 +803,24 @@ export function createIngestHttp(options: IngestHttpOptions): IngestHttp {
     }
   }
 
-  return { getJson };
+  async function getJson(url: string, request: GetJsonOptions = {}): Promise<HttpAnswer> {
+    return exchange(url, request, null);
+  }
+
+  /**
+   * v392 WDLIST (SP v392 PLAN W-b): the one allowed POST (IngestHttp.postJson): checked first (the outbound guard, the
+   * never-read hosts, then core/http/post-endpoints.ts: its host, path and body, else OutboundRefusedError, nothing sent),
+   * then sent as getJson sends a GET, with no redirect followed, no headers of the caller's and no validators.
+   */
+  async function postJson(url: string, body: unknown, request: PostJsonOptions = {}): Promise<HttpAnswer> {
+    assertOutboundAllowed(url);
+    assertNotNeverRead(url);
+    const sent = assertPostAllowed(url, body);
+    const { signal, allow, maxBytes, meta } = request;
+    return exchange(url, { signal, allow, maxBytes, meta, followRedirects: false }, { body: sent });
+  }
+
+  return { getJson, postJson };
 }
 
 // v391 ROBOTS (SP v391 PLAN R-j; the owner, 2026-11-27: "Follow Dayforce's redirect") ------------- one allowed redirect

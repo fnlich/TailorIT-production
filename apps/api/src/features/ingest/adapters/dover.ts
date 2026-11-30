@@ -426,16 +426,7 @@ export const doverAdapter = defineAdapter({
   hosts: [DOVER_API_HOST],
   // Its API requests alone (a job's record, the company's list): robots.txt is never asked of them (the kind's verdict is
   // not_applicable); a source that has no company id yet names the job's read.
-  robotsPaths(source) {
-    try {
-      doverCompanyOf(source.config);
-    } catch {
-      return [];
-    }
-    const clientId = doverClientId(source.config.clientId);
-    const job = '/api/v1/inbound/application-portal-job/00000000-0000-4000-8000-000000000000';
-    return clientId ? [`${listPath(clientId)}?limit=${DOVER_PAGE_SIZE}&offset=0`, job] : [job];
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const company = doverCompanyOf(source.config);

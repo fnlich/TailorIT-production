@@ -222,14 +222,7 @@ export const successFactorsAdapter = defineAdapter({
   access: 'api',
   hosts: ['*.successfactors.com', '*.successfactors.eu', '*.sapsf.com'],
   // The XML list alone (an API request: no job page is ever read).
-  robotsPaths(source) {
-    try {
-      const site = successFactorsSiteOfSource(source.config);
-      return [`/career?company=${encodeURIComponent(site.company)}&career_ns=job_listing_summary&resultType=XML`];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const site = successFactorsSiteOfSource(source.config);

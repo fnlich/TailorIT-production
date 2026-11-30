@@ -111,14 +111,7 @@ export const breezyAdapter = defineAdapter({
   label: 'Breezy HR positions',
   access: 'api',
   hosts: ['*.breezy.hr'],
-  robotsPaths(source) {
-    try {
-      breezyFeedOf(source.config);
-      return ['/json?verbose=true', '/p/']; // v38 ATS-A
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const feed = breezyFeedOf(source.config);

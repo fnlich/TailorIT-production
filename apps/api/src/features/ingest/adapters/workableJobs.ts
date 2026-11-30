@@ -302,14 +302,7 @@ export const workableJobsAdapter = defineAdapter({
   label: 'Workable job search company',
   access: 'page',
   hosts: [WORKABLE_JOBS_HOST],
-  robotsPaths(source) {
-    try {
-      const company = workableJobsCompanyOfSource(source.config);
-      return [`/company/${company}`, `/api/v1/companies/${company}`];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const company = workableJobsCompanyOfSource(source.config);

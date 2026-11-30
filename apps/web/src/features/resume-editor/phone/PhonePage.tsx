@@ -77,8 +77,21 @@ function readTargets(container: HTMLElement): TapTarget[] {
   };
   const header = page.querySelector('[data-rt-box="header"]');
   if (header) add(header, { box: 'header', entry: null, section: null });
+  // v392 FIX-PERF (DP5): a part of the header a template prints in a column (Blueprint's side contacts) is the header
+  // too: a second target over it (tappable, not read out or tabbed to twice), so a tap there opens the Header sheet.
+  for (const part of page.querySelectorAll('[data-rt-part]')) {
+    const rect = part.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) continue;
+    out.push({ key: `header#${part.getAttribute('data-rt-part') ?? 'part'}`, part: { type: 'header' }, box: boxOf(rect, origin), copy: true });
+  }
   for (const section of page.querySelectorAll('[data-rt-section]')) {
     const ref = section.getAttribute('data-rt-section');
+    // v392 FIX-PERF (DP3): a section the template prints in its header (Midnight's summary) has no box of its own: one
+    // target over it, after the header's, so a tap there opens that section's sheet.
+    if (ref && section.closest('[data-rt-box="header"]')) {
+      add(section, { box: `p:${ref}:0`, entry: null, section: ref });
+      continue;
+    }
     for (const child of Array.from(section.children)) {
       if (!child.classList.contains('rt-box')) continue;
       const box = child.getAttribute('data-rt-box');

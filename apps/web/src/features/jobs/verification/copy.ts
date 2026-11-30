@@ -1,5 +1,5 @@
 import type { AddJobResult, JobVerification, JobVerifyReason } from '@tailorit/shared';
-import { isNeverReadLink } from '@tailorit/shared/sourcing'; // v38 FIX-APP (ux L3)
+import { neverReadReasonOfLink } from '@tailorit/shared/sourcing'; // v38 FIX-APP (ux L3); v392 ROBOTS2 (R-f): its reason
 import type { MessageRenderer } from '@/lib/messages';
 import { reasonText } from '../add/outcome';
 
@@ -29,12 +29,13 @@ export function verificationMark(item: { held?: boolean; verification?: JobVerif
 
 /**
  * v38 FIX-APP (REVIEW38-ux L3): a link on a site TailorIT never reads: its reason is the platform's lasting answer (a bot
- * check on every page, the employer's own login), or robots.txt's refusal on a platform TailorIT never reads
- * (ClearCompany; v391 NPLAT: SAP SuccessFactors is read since v3.9.1). Its job is its adder's for good: no Retry read (it
- * would only spend a try and answer the same).
+ * check on every page, the employer's own login), or the never-read platform's own reason on its link (v392 ROBOTS2, SP
+ * v392 PLAN R-f: its descriptor's `neverRead`, ClearCompany's `no_posting`: "Unsupported site"). Its job is its adder's
+ * for good: no Retry read (it would only spend a try and answer the same).
  */
 export function isNeverRead(reason: JobVerifyReason | null | undefined, url?: string | null): boolean {
-  return reason === 'bot_check' || reason === 'needs_login' || (reason === 'robots' && isNeverReadLink(url));
+  if (reason === 'bot_check' || reason === 'needs_login') return true;
+  return reason != null && reason === neverReadReasonOfLink(url);
 }
 
 /**

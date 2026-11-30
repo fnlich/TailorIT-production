@@ -244,14 +244,7 @@ export const oracleAdapter = defineAdapter({
   label: 'Oracle Recruiting Cloud site',
   access: 'api',
   hosts: ['*.oraclecloud.com', '*.oraclegovcloud.com'],
-  robotsPaths(source) {
-    try {
-      oracleSiteOfSource(source.config);
-      return [`${RESOURCES}/recruitingCEJobRequisitions`, `${RESOURCES}/recruitingCEJobRequisitionDetails`];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const site = oracleSiteOfSource(source.config);

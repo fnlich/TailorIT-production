@@ -1,9 +1,10 @@
 'use client';
 
-import type { BulletsTask } from '@tailorit/shared/resume';
+import type { BulletsTask, ResumeDocument } from '@tailorit/shared/resume';
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { entryBulletsRequest } from '../ai/bulletsRequest';
 import { useBulletsAi } from '../ai/useBulletsAi';
+import { viewOf } from '../pages/views';
 import type { EditorSession } from '../workspace/useEditorSession';
 import { AddSectionDialog } from './AddSectionDialog';
 import { boxOf, elementOf, pageOf, sectionBoxes, sectionElement, selectionAt, wantsSettingsHint, type Box } from './dom';
@@ -50,18 +51,30 @@ interface Frames {
 const KEEP_SELECTION = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[role="toolbar"]';
 const SAFE_REF = /^[A-Za-z0-9_:-]+$/;
 const DIM = 'opacity:.55';
+/**
+ * v392 FIX-PERF: the page being edited. Not every `[data-resume-canvas]`: the Templates panel's thumbnails are canvases
+ * too, and the faded sections were theirs as well while something was selected (an opacity on each of their sections
+ * and headers, all fifteen thumbnails' work in every frame the page drew as it was typed in).
+ */
+const PAGE = '[data-resume-mode="edit"] [data-resume-canvas]';
 
-/** The page CSS for a selection: everything but the selected section (or the header) a little faded. */
-function dimCss(selection: Selection | null): string {
-  const fade =
-    '[data-resume-canvas] [data-rt-section],[data-resume-canvas] [data-rt-box="header"]{transition:opacity .15s ease-out}';
+/**
+ * The page CSS for a selection: everything but the selected section (or the header) a little faded. v392 FIX-PERF
+ * (DP3): a section the template prints in its header (`inHeader`, Midnight's summary) leaves the header unfaded.
+ */
+export function dimCss(selection: Selection | null, inHeader = false): string {
+  const fade = `${PAGE} [data-rt-section],${PAGE} [data-rt-box="header"]{transition:opacity .15s ease-out}`;
   if (!selection) return fade;
-  if (selection.type === 'header') return `${fade}[data-resume-canvas] [data-rt-section]{${DIM}}`;
+  if (selection.type === 'header') return `${fade}${PAGE} [data-rt-section]{${DIM}}`;
   if (!SAFE_REF.test(selection.ref)) return fade;
-  return (
-    `${fade}[data-resume-canvas] [data-rt-section]:not([data-rt-section="${selection.ref}"]),` +
-    `[data-resume-canvas] [data-rt-box="header"]{${DIM}}`
-  );
+  const others = `${PAGE} [data-rt-section]:not([data-rt-section="${selection.ref}"])`;
+  return inHeader ? `${fade}${others}{${DIM}}` : `${fade}${others},${PAGE} [data-rt-box="header"]{${DIM}}`;
+}
+
+/** v392 FIX-PERF (DP3): whether the selected section is one the template prints in its header. */
+function selectedInHeader(document: ResumeDocument, selection: Selection | null): boolean {
+  if (selection?.type !== 'section') return false;
+  return viewOf(document, 'edit').sections.some((section) => section.ref === selection.ref && section.inHeader === true);
 }
 
 const sameFrames = (a: Frames | null, b: Frames) => a !== null && JSON.stringify(a) === JSON.stringify(b);
@@ -303,7 +316,7 @@ export function EditorToolbars({ session, canvas, onRearrange }: EditorToolbarsP
         insidePress.current = event.nativeEvent;
       }}
     >
-      <style>{dimCss(selection)}</style>
+      <style>{dimCss(selection, selectedInHeader(document, selection))}</style>
       {frames?.hover?.map((box, index) => <Outline key={`hover:${index}`} box={box} tone="hover" />)}
       {frames?.section?.map((box, index) => <Outline key={`section:${index}`} box={box} tone="section" />)}
       {frames?.selected?.outline.map((box, index) => (

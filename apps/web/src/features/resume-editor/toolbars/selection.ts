@@ -58,6 +58,7 @@ export function selectionOfPath(path: string): Selection | null {
     case 'text':
       return target.field === 'summary' ? { type: 'section', ref: 'summary', path } : { type: 'header' };
     case 'contact':
+    case 'contactsTitle': // v392 FIX-PERF (DP6 L4): the side column's contacts are the header's
       return { type: 'header' };
     case 'heading':
       return { type: 'section', ref: target.kind, path };

@@ -36,7 +36,6 @@ import {
   platformOf,
   releaseNeedsWarning,
   robotsPolicyText, // v391 ROBOTS
-  robotsUnreadText, // v391 FIX-U
   rowSourcesText,
 } from './hosts';
 
@@ -110,9 +109,12 @@ export function HostDetails({ host, now, onShowSources }: { host: AdminHost; now
         <h3 id="host-robots" className="text-[11px] leading-4 font-semibold tracking-[0.06em] text-subtle-foreground uppercase">
           robots.txt
         </h3>
-        {/* v391 ROBOTS (SP v391 PLAN R0, R-l): a job platform's API asks no robots.txt; its pages do (Workday's, every request). */}
+        {/* v391 ROBOTS (R-l); v392 ROBOTS2 (SP v392 PLAN R-g): a lane or a job platform's host is read without robots.txt (the
+            policy line); a platform's host shows no kept copy (a stale one from before is never used), only that it is never asked. */}
         {policy && <p className="mt-2 text-sm text-muted-foreground">{policy}</p>}
-        {lane ? null : robots ? (
+        {/* v392 FIX-T (SP v392 FIXES-392 DT4; REVIEW392-ux L2): a job platform's host says the policy alone, one
+            sentence, as a lane does (no second "never asked" line). */}
+        {lane || policy ? null : robots ? (
           <>
             <dl className="mt-1 divide-y divide-divider-soft">
               <Fact label="Status">
@@ -150,7 +152,7 @@ export function HostDetails({ host, now, onShowSources }: { host: AdminHost; now
             )}
           </>
         ) : (
-          <p className="mt-2 text-sm text-muted-foreground">{robotsUnreadText(host) /* v391 FIX-U (ux-L1) */}</p>
+          <p className="mt-2 text-sm text-muted-foreground">Not read yet.</p>
         )}
       </section>
     </div>

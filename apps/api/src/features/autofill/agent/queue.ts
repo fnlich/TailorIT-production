@@ -22,6 +22,7 @@ import {
   type AutofillAgentState,
   type AutofillAgentTask,
 } from '@tailorit/shared/autofill';
+import { taskApplyAddress } from '@tailorit/shared/extension'; // v392 EMBED (SP v392 PLAN E5-a)
 import { extensionTokenLive } from '../../../core/auth/extension-tokens';
 import { constantsOf } from '../../../core/constants/service';
 import { nowIso, type AppDeps } from '../../../core/context';
@@ -252,6 +253,18 @@ function taskOf(row: Pick<QueueRow, 'id' | 'job_id' | 'resume_id'>, job: JobFact
   return { id: row.id, jobId: row.job_id, url, company: job.company, title: job.title, resumeId: row.resume_id };
 }
 
+// v392 EMBED (SP v392 PLAN E5-a; the owner: embedded Greenhouse and Ashby jobs "should be applied by auto-fill extension
+// as well"): the address a task hands. The pinned rules (agentApplicationUrl for Run auto-apply, queueApplicationUrl for
+// the Queue tab) still decide whether a run opens the job; a job whose Apply link is a Greenhouse board's embed form (a
+// board on the company's own site: v3.9 G6) is handed that form as it is, never the board's job page the pinned rule
+// makes of it (which redirects such a board to the company's page, its form a frame a run never acts in). Ashby's is the
+// pinned rule's own, its application (…/<board>/<id>/application). @tailorit/shared/extension taskApplyAddress.
+/** The address Run auto-apply's task hands for a job at `applyUrl`, or null when the agent does not open it. */
+const agentAddress = (applyUrl: string): string | null => taskApplyAddress(applyUrl, agentApplicationUrl(applyUrl));
+/** The address the Queue tab's task (and the queue list's `applyUrl`) hands, or null when neither run opens it. */
+const queueAddress = (applyUrl: string): string | null => taskApplyAddress(applyUrl, queueApplicationUrl(applyUrl));
+// end v392 EMBED
+
 /** The statement that finishes a row (state, reason, finished_at, updated_at, id). */
 const FINISH_SQL = 'UPDATE autofill_agent_queue SET state = ?, reason = ?, finished_at = ?, updated_at = ? WHERE id = ?';
 
@@ -277,7 +290,7 @@ async function ownRunIn(deps: Deps, userId: string, tokenId: string): Promise<Au
   );
   for (const row of rows) {
     const job = await jobFacts(deps, row.job_id);
-    const url = job ? agentApplicationUrl(job.apply_url) : null;
+    const url = job ? agentAddress(job.apply_url) : null; // v392 EMBED (E5-a)
     if (!isOpen(deps.db.dialect, job)) await finishUnfillable(deps, row.id, 'failed', 'posting_closed');
     else if (!url) await finishUnfillable(deps, row.id, 'failed', 'unsupported_site');
     else return taskOf(row, job, url);
@@ -332,7 +345,7 @@ export async function claimNext(deps: ClaimDeps, userId: string, tokenId: string
         const finish = (state: AutofillAgentState, reason: AutofillAgentReason) =>
           t.run(FINISH_SQL, [state, reason, now, now, row.id]);
         const job = await jobFacts(deps, row.job_id);
-        const url = job ? agentApplicationUrl(job.apply_url) : null;
+        const url = job ? agentAddress(job.apply_url) : null; // v392 EMBED (E5-a)
         // jr7 7a: the Queue tab's alone, left as it is.
         if (job && url === null && queueCanOpen(job.apply_url)) continue;
         const entry = await entryOf(deps, userId, row.job_id);
@@ -648,7 +661,7 @@ export function placedRows(d: Dialect, rows: readonly OrderedRow[]): PlacedItem[
       startedAt: row.started_at,
       finishedAt: row.finished_at,
       // v1.5 Q2; jr7 7a: the Queue tab's address (the agent's on the agent's platforms), and the runs that take it.
-      applyUrl: queueApplicationUrl(row.apply_url),
+      applyUrl: queueAddress(row.apply_url), // v392 EMBED (E5-a)
       run: row.run ?? null,
       runs: runsOf(row.apply_url),
     },
@@ -882,7 +895,7 @@ export async function openForTab(deps: ClaimDeps, userId: string, tokenId: strin
       if (row.state === 'running') {
         if (row.run !== 'tab' || row.claimed_by !== tokenId) throw refuse(deps, 'conflict', 'MSG_QUEUE_JOB_TAKEN');
         const job = await jobFacts(deps, row.job_id);
-        const url = job ? queueApplicationUrl(job.apply_url) : null;
+        const url = job ? queueAddress(job.apply_url) : null; // v392 EMBED (E5-a)
         if (!isOpen(t.dialect, job)) return finish('failed', 'posting_closed');
         if (!url) return finish('failed', 'unsupported_site');
         const allowance = await allowanceOf(deps, userId);
@@ -901,7 +914,7 @@ export async function openForTab(deps: ClaimDeps, userId: string, tokenId: strin
       }
       const job = await jobFacts(deps, row.job_id);
       const entry = await entryOf(deps, userId, row.job_id);
-      const url = job ? queueApplicationUrl(job.apply_url) : null;
+      const url = job ? queueAddress(job.apply_url) : null; // v392 EMBED (E5-a)
       const barred = entryBars(entry); // v36 FIX-API (D1.1)
       if (barred) return finish('skipped', barred);
       if (!isOpen(t.dialect, job)) return finish('failed', 'posting_closed');

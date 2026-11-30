@@ -17,8 +17,9 @@ import type { BoardSourceKind } from '@tailorit/shared/sourcing';
 // Each form: `path` from the path's start, read without regard to case (prefer the posting's own shape: its id); `need`,
 // the query parameters it names the posting by; `keep`, those kept in the address the extension sends when its own
 // naming of the page would drop them; `fragment`, the route that names the posting where it lives in the fragment;
-// `hosts`, a narrower host pattern than the kind's own where TailorIT reads only some of its hosts (Greenhouse's global
-// boards, never its EU ones). The test fails for a descriptor example a pattern names that TailorIT does not read.
+// `hosts`, a narrower host pattern than the kind's own where TailorIT reads only some of its hosts (SuccessFactors'
+// career hosts; v392 EMBED: Greenhouse's EU boards are read now, so its forms take the kind's own hosts). The test fails
+// for a descriptor example a pattern names that TailorIT does not read.
 
 /** A posting page's form (see the top). */
 export interface PostingPath {
@@ -29,9 +30,6 @@ export interface PostingPath {
   readonly keep?: readonly string[];
   readonly fragment?: string;
 }
-
-/** Greenhouse's global boards' hosts (its EU ones are job-boards.eu. and boards.eu.). */
-const GREENHOUSE_GLOBAL = String.raw`^(?:job-)?boards\.greenhouse\.io$`;
 
 /** A UUID, as the platforms write one in a path. */
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -50,11 +48,12 @@ const DOVER_JOB_HOSTS = String.raw`^(?!(?:app|staging|www)\.)[a-z0-9](?:[a-z0-9-
 
 /** Every board kind's posting forms (see the top), in the registry's order. */
 export const POSTING_PATHS: Readonly<Partial<Record<BoardSourceKind, readonly PostingPath[]>>> = {
-  // /<board>/jobs/<id>; the embedded form /embed/job_app?for=<board>&token=<id>; the global boards alone (TailorIT reads
-  // no EU board: autofill addablePosting, ingest/boards/greenhouse.ts greenhouseRefOfLink).
+  // /<board>/jobs/<id>; the embedded form /embed/job_app?for=<board>&token=<id>. v392 EMBED (SP v392 PLAN E5-e): on the
+  // kind's own hosts, its EU boards' too (job-boards.eu., boards.eu.: ingest/boards/greenhouse.ts greenhouseRefOfLink
+  // reads them through Greenhouse's global API; the pinned addablePosting still names global boards alone).
   greenhouse: [
-    { hosts: GREENHOUSE_GLOBAL, path: String.raw`^/[^/]+/jobs/\d+/?$` },
-    { hosts: GREENHOUSE_GLOBAL, path: '^/embed/job_app/?$', need: ['for', 'token'], keep: ['for', 'token'] },
+    { path: String.raw`^/[^/]+/jobs/\d+/?$` },
+    { path: '^/embed/job_app/?$', need: ['for', 'token'], keep: ['for', 'token'] },
   ],
   // /<site>/<posting id>[/apply][/thanks].
   lever: [{ path: `^/[^/]+/${UUID}(?:/apply)?(?:/thanks)?/?$` }],

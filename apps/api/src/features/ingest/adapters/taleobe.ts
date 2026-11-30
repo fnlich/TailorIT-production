@@ -230,15 +230,7 @@ export const taleobeAdapter = defineAdapter({
   label: 'Taleo Business Edition careers site',
   access: 'page',
   hosts: ['*.tbe.taleo.net'],
-  // The list and a posting's page (pages: robots.txt asked before each).
-  robotsPaths(source) {
-    try {
-      const site = taleobeSiteOf(source.config);
-      return [`/${site.cluster}/ats/careers/v2/searchResults`, `/${site.cluster}/ats/careers/v2/viewRequisition`];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const site = taleobeSiteOf(source.config);

@@ -266,15 +266,7 @@ export const isolvedHireAdapter = defineAdapter({
   label: 'isolved Hire site',
   access: 'page',
   hosts: ['*.isolvedhire.com', '*.applicantpro.com'],
-  // The board page and a posting's page (each robots.txt's), and the list (an API request: no robots.txt).
-  robotsPaths(source) {
-    try {
-      isolvedHireSiteOf(source.config);
-      return ['/jobs/', '/core/jobs/0', '/jobs/0'];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const site = isolvedHireSiteOf(source.config);

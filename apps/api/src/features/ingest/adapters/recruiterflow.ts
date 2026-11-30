@@ -193,14 +193,7 @@ export const recruiterflowAdapter = defineAdapter({
   label: 'Recruiterflow job board',
   access: 'page',
   hosts: [RECRUITERFLOW_HOST, `www.${RECRUITERFLOW_HOST}`],
-  robotsPaths(source) {
-    try {
-      const company = recruiterflowCompanyOfSource(source.config);
-      return [`/${company}/jobs`, `/${company}/jobs/`];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const company = recruiterflowCompanyOfSource(source.config);

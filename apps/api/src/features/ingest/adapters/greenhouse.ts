@@ -97,6 +97,17 @@ export function payRangeOf(detail: unknown): RawSalary | null {
   return { min, max, currency, period, raw: title ? `${title}` : null };
 }
 
+/** v392 FIX-T (DT1): a board's region as greenhouseEmbedUrl takes it: '' for Greenhouse's global boards, 'eu.' for its EU ones. */
+export type GreenhouseRegion = '' | 'eu.';
+
+/** v392 FIX-T (DT1): a Greenhouse EU board's own address (job-boards.eu.greenhouse.io, boards.eu.greenhouse.io). */
+const GREENHOUSE_EU_ADDRESS = /^https:\/\/(?:job-)?boards\.eu\.greenhouse\.io\//i;
+
+/** v392 FIX-T (DT1): the region a board's own address names ('eu.' on an EU board's host, else ''). */
+export function greenhouseRegionOf(address: string | null | undefined): GreenhouseRegion {
+  return GREENHOUSE_EU_ADDRESS.test(address ?? '') ? 'eu.' : '';
+}
+
 /** v39 GH (G6): Greenhouse's own hosts (a posting's absolute_url there is the board's own page of it). */
 const GREENHOUSE_HOST = /(?:^|\.)greenhouse\.io$/;
 
@@ -115,23 +126,25 @@ function onGreenhouse(address: string): boolean {
  * embed form, built from the board the read asked (`board`: a run's source token, a link read's board, both answered by
  * Greenhouse's API) and the posting's id, never from a link a person gave; the company page is kept as its keys (`link`,
  * and `ghjid` when it names the id in ?gh_jid=) and as `pageUrl`. A Greenhouse-hosted absolute_url is the Apply link
- * as before. Without `board`, absolute_url as before.
+ * as before. Without `board`, absolute_url as before. v392 FIX-T (SP v392 FIXES-392 DT1; REVIEW392-beh MEDIUM-1): the
+ * form on the board's region's host (`region` 'eu.': job-boards.eu.greenhouse.io, as the board's own links write it).
  */
-function applyLinkOf(absolute: string, id: string, board: string | undefined): Pick<RawPosting, 'url' | 'pageUrl' | 'keys'> {
+function applyLinkOf(absolute: string, id: string, board: string | undefined, region: GreenhouseRegion = ''): Pick<RawPosting, 'url' | 'pageUrl' | 'keys'> {
   const token = board ? greenhouseToken(board) : '';
   if (!token || onGreenhouse(absolute)) return { url: absolute };
   const domain = ghJobIdOf(absolute) === id ? registrableDomain(absolute) : null;
   const page = linkKey(absolute);
   const ghjid = domain ? ghjidKeyOf(domain, id) : null;
   const keys = tidyKeys([page ? { kind: 'link', key: page } : null, ghjid ? { kind: 'ghjid', key: ghjid } : null]);
-  return { url: greenhouseEmbedUrl(token, id), pageUrl: absolute, ...(keys.length > 0 ? { keys } : {}) };
+  return { url: greenhouseEmbedUrl(token, id, region), pageUrl: absolute, ...(keys.length > 0 ? { keys } : {}) };
 }
 
 /**
  * One listed job as a RawPosting (the company name and pay come from the caller). v39 GH (G6): `board`, the board the
- * read asked, makes a company-site posting's Apply link the board's embed form (applyLinkOf).
+ * read asked, makes a company-site posting's Apply link the board's embed form (applyLinkOf). v392 FIX-T (DT1): on the
+ * board's region's host (`region`).
  */
-export function greenhousePosting(job: Json, companyName: string, board?: string): RawPosting | null {
+export function greenhousePosting(job: Json, companyName: string, board?: string, region: GreenhouseRegion = ''): RawPosting | null {
   const id = str(job.id);
   const title = str(job.title);
   const url = str(job.absolute_url);
@@ -146,7 +159,7 @@ export function greenhousePosting(job: Json, companyName: string, board?: string
     title,
     company: { name: str(job.company_name) ?? companyName },
     descriptionHtml: decodeHtmlEntities(String(job.content ?? '')),
-    ...applyLinkOf(url, id, board), // v39 GH (G6): url, and a company page's pageUrl and keys
+    ...applyLinkOf(url, id, board, region), // v39 GH (G6): url, and a company page's pageUrl and keys; v392 FIX-T (DT1): region
     // The location line names the places; offices only when it is empty.
     locations: location ? [location] : offices,
     workArrangement: arrangementOf(metadata.arrangement),
@@ -166,10 +179,7 @@ export const greenhouseAdapter = defineAdapter({
   label: 'Greenhouse job board',
   access: 'api',
   hosts: ['boards-api.greenhouse.io'],
-  robotsPaths(source) {
-    const token = encodeURIComponent(greenhouseToken(String(source.config.token ?? '')));
-    return [`/v1/boards/${token}/jobs?content=true`, `/v1/boards/${token}`];
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     const token = greenhouseToken(configText(source.config, 'token', 'Greenhouse board token'));
     const base = `${GREENHOUSE_API}/${encodeURIComponent(token)}`;
@@ -203,11 +213,14 @@ export const greenhouseAdapter = defineAdapter({
       if (ctx.signal.aborted) throw error;
     }
     const companyName = str(source.config.companyName) ?? boardName ?? token;
+    // v392 FIX-T (DT1): a board whose own postings' links are on Greenhouse's EU host is an EU board: its postings on the
+    // company's site take the EU host's embed form, as its link reads do (a source keeps no region).
+    const region: GreenhouseRegion = records(listing.data.jobs).some((job) => greenhouseRegionOf(str(job.absolute_url)) === 'eu.') ? 'eu.' : '';
 
     const failures: FetchFailure[] = [];
     const postings: RawPosting[] = [];
     for (const job of records(listing.data.jobs)) {
-      const posting = greenhousePosting(job, companyName, token); // v39 GH (G6): the board the run reads
+      const posting = greenhousePosting(job, companyName, token, region); // v39 GH (G6): the board the run reads; v392 FIX-T (DT1): its region
       if (posting) {
         if (str(source.config.companyName)) posting.company.name = companyName;
         if (boardIntro && !posting.company.about) posting.company.about = boardIntro;

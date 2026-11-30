@@ -394,14 +394,7 @@ export const teamtailorAdapter = defineAdapter({
   label: 'Teamtailor careers site',
   access: 'api',
   hosts: ['*.teamtailor.com'],
-  robotsPaths(source) {
-    try {
-      teamtailorSiteOf(source.config);
-      return ['/jobs.json', '/jobs.rss', '/jobs/']; // v38 FIX-A (M11): jobs.rss too
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const site = teamtailorSiteOf(source.config);

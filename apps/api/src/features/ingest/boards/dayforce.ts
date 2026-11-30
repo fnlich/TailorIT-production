@@ -75,10 +75,8 @@ export const DAYFORCE: ApiBoardDescriptor<'dayforce'> = {
   adapter: dayforceAdapter,
   readKind: 'feed_read',
   terms: { status: 'allowed_with_conditions', url: null, note: DAYFORCE_TERMS_NOTE },
-  // Its sources have no robots.txt verdict: the feed is the platform's API (no robots.txt), and each job page's read asks
-  // robots.txt itself (the ingest client), as Workday's one-posting kind's do; a verdict judged on the pages would stop
-  // the feed's reads too. v391 DAYFORCE: kept for a kind that runs.
-  noRobots: true,
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no `noRobots`: its sources have no robots.txt verdict as every platform kind's
+  // (no read of Dayforce's hosts asks robots.txt: ./index.ts BOARD_NO_ROBOTS_KINDS).
   transferKeys: ['site'], // v391 DAYFORCE
   importable: true, // v391 DAYFORCE
   posting: {

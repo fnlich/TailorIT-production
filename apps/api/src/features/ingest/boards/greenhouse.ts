@@ -1,6 +1,6 @@
 import { GREENHOUSE_BOARD, greenhouseToken } from '@tailorit/shared/sourcing';
 import { isRecord, type Json } from '../adapters/common';
-import { GREENHOUSE_API, greenhouseAdapter, greenhousePosting, payRangeOf } from '../adapters/greenhouse';
+import { GREENHOUSE_API, greenhouseAdapter, greenhousePosting, greenhouseRegionOf, payRangeOf } from '../adapters/greenhouse'; // v392 FIX-T (DT1): greenhouseRegionOf
 import { IngestHttpError, type IngestHttp } from '../http';
 import { configString, readPostingJson } from './read-json';
 import type { ApiBoardDescriptor, BoardLinkRead, PostingReadAnswer, PostingRef } from './types';
@@ -13,7 +13,7 @@ import type { ApiBoardDescriptor, BoardLinkRead, PostingReadAnswer, PostingRef }
 //   G3 A Greenhouse posting is read only through Greenhouse's API (an embed page is never read: an unknown or closed
 //      embed answers a 302 to the board's own embed list, a 200 board page). `refOfLink` is a second door to that read
 //      (jobs/add/board-link.ts: a Greenhouse posting link that reaches the page reader is read here, never as a page),
-//      for the global boards TailorIT reads (an EU board's link stays can't read, as today). Greenhouse keeps today's
+//      for the global boards TailorIT reads (v392 EMBED, E5-e: and its EU boards' links). Greenhouse keeps today's
 //      identity (no readKind: its runs and reads are not gated on BOT_USER_AGENT).
 //   G4 A link's read (`confirmGone`: every path that reads a job's link) answers a posting gone (404 "Job not found")
 //      as closed only when its board answers itself (the board resource, /v1/boards/{token}: one more request, only after
@@ -54,13 +54,17 @@ export async function greenhouseBoardState(http: IngestHttp, board: string, sign
 }
 
 /**
- * v39 GH (G3): the posting a Greenhouse link names (parseAtsUrl's board and id, through the API's link reader), on a
- * global board; null for a link that names no board or an EU board's (TailorIT reads Greenhouse's global boards only).
+ * v39 GH (G3): the posting a Greenhouse link names (parseAtsUrl's board and id, through the API's link reader); null for
+ * a link that names no board. v392 EMBED (SP v392 PLAN E5-e): an EU board's link too (job-boards.eu.greenhouse.io,
+ * boards.eu.greenhouse.io: region `eu`), read through Greenhouse's global Job Board API as any board's (it answers EU
+ * boards; there is no EU API host): the job keeps the API's absolute_url, its EU link. The pinned addablePosting and
+ * agentApplicationUrl are unchanged: an EU job is read and published, not auto-applied.
  */
 export function greenhouseRefOfLink(read: BoardLinkRead): PostingRef | null {
-  if (!read.board || /^https:\/\/[a-z-]+\.eu\./.test(read.canonical[0] ?? '')) return null;
+  if (!read.board) return null;
   const board = greenhouseToken(read.board);
-  return board ? { kind: 'greenhouse', board, externalId: read.externalId, region: 'global' } : null;
+  const region = /^https:\/\/[a-z-]+\.eu\./.test(read.canonical[0] ?? '') ? 'eu' : 'global'; // v392 EMBED (E5-e)
+  return board ? { kind: 'greenhouse', board, externalId: read.externalId, region } : null;
 }
 
 export const GREENHOUSE: ApiBoardDescriptor<'greenhouse'> = {
@@ -71,15 +75,20 @@ export const GREENHOUSE: ApiBoardDescriptor<'greenhouse'> = {
   transferKeys: ['token'],
   importable: true,
   posting: {
-    refOf: ({ source, sourceJobId }) => {
+    refOf: ({ source, sourceJobId, jobUrl }) => {
       const board = greenhouseToken(configString(source.config, 'token'));
-      return board ? { kind: 'greenhouse', board, externalId: sourceJobId, region: 'global' } : null;
+      // v392 FIX-T (SP v392 FIXES-392 DT1): a job whose Apply link is on Greenhouse's EU host (its EU board's page or embed
+      // form) is read as the EU board's, so its re-check keeps the EU host's embed form.
+      const region = greenhouseRegionOf(jobUrl) === 'eu.' ? 'eu' : 'global';
+      return board ? { kind: 'greenhouse', board, externalId: sourceJobId, region } : null;
     },
     refOfLink: greenhouseRefOfLink, // v39 GH (G3)
     apiUrl,
     read: async (http, ref, options): Promise<PostingReadAnswer> => {
-      // v39 GH (G6): the board this read asked names a company-site posting's Apply link (its embed form).
-      const parse = (data: Json, companyName: string) => greenhousePosting(data, companyName, ref.board);
+      // v39 GH (G6): the board this read asked names a company-site posting's Apply link (its embed form). v392 FIX-T (SP
+      // v392 FIXES-392 DT1; REVIEW392-beh MEDIUM-1): on the board's region's host, as the board's own links write it (an EU
+      // board's: job-boards.eu.greenhouse.io; the pinned rule opens no EU board, so such a job stays manual).
+      const parse = (data: Json, companyName: string) => greenhousePosting(data, companyName, ref.board, ref.region === 'eu' ? 'eu.' : '');
       const answer = await readPostingJson(http, apiUrl(ref), GREENHOUSE_BOARD.label, ref, options, parse, (raw, data) => {
         raw.supplement = { salary: payRangeOf(data) };
       });

@@ -36,8 +36,8 @@ export interface PostingRef {
   board: string;
   externalId: string;
   /**
-   * Lever's EU sites live on their own host; TailorIT reads Greenhouse's global boards only; the other platforms have no
-   * regions.
+   * Lever's EU sites live on their own host; the other platforms have no regions. v392 EMBED (E5-e): a Greenhouse EU
+   * board's link is `eu`, read through Greenhouse's global API as any board's.
    */
   region: 'global' | 'eu';
   /** A Workday posting's host, site, location and name (its read needs them; its board is the tenant). */
@@ -197,12 +197,8 @@ export interface ApiBoardDescriptor<K extends BoardSourceKind = BoardSourceKind>
   readonly readKind?: NewReadKind;
   /** The terms a new source records (sources.ts KIND_TERMS); absent: unchecked, never run until an admin records them. */
   readonly terms?: KindTerms;
-  /**
-   * Its sources' robots.txt verdict is `not_applicable` (sources.ts NO_ROBOTS_KINDS): its reads ask no source-wide
-   * robots.txt (Workday's one-posting kind asks each tenant's itself). v391 ROBOTS (R-e): a kind that reads its API alone
-   * needs no flag (./index.ts BOARD_NO_ROBOTS_KINDS derives it from its shared part's `readsApiOnly`).
-   */
-  readonly noRobots?: boolean;
+  // v392 ROBOTS2 (SP v392 PLAN R-c): `noRobots` is gone: every kind on a platform's own hosts has no robots.txt verdict
+  // (./index.ts BOARD_NO_ROBOTS_KINDS derives it from its shared part: isPlatformBoard).
   /** The settings a sources file carries (source-transfer.ts TRANSFER_CONFIG_KEYS); absent: never exported. */
   readonly transferKeys?: readonly string[];
   /** An admin import's link finds its board (import-sources.ts IMPORT_BOARD_KINDS: made a source, off). */

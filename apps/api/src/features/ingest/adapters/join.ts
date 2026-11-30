@@ -236,14 +236,7 @@ export const joinAdapter = defineAdapter({
   label: 'Join.com company',
   access: 'page',
   hosts: [JOIN_HOST, `www.${JOIN_HOST}`],
-  robotsPaths(source) {
-    try {
-      const company = joinCompanyOfSource(source.config);
-      return [`/companies/${company}`, `/companies/${company}/`];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const company = joinCompanyOfSource(source.config);

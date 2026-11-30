@@ -286,6 +286,7 @@ const TestSourceBody = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ashby'), config: AshbyConfig }),
   z.object({ kind: z.literal('workable'), config: WorkableConfig }),
   z.object({ kind: z.literal('ft_lake'), config: LakeConfig.default({}) }),
+  z.object({ kind: z.literal('workday_site'), config: WorkdaySiteConfig }), // v392 WDLIST (SP v392 PLAN W-e): page 1 of its list
 ]);
 
 const PatchSourceBody = z.object({
@@ -941,6 +942,9 @@ export function createSourcesRouter(deps: AppDeps): Router {
         '/test',
         handle(async (req) => {
           const body = parseInput(TestSourceBody, req.body ?? {}, 'test');
+          // v392 WDLIST (W-e): a Workday career site from any page of it, read as Add source reads it.
+          const workdaySite = body.kind === 'workday_site' ? workdaySiteOfPage(body.config.url) : null;
+          if (body.kind === 'workday_site' && !workdaySite) throw validationFailed(NO_WORKDAY_SITE, { 'config.url': 'Paste a page of the career site.' });
           const config: Record<string, unknown> =
             body.kind === 'greenhouse'
               ? { ...body.config, token: greenhouseToken(body.config.token) }
@@ -950,7 +954,9 @@ export function createSourcesRouter(deps: AppDeps): Router {
                   ? { ...body.config, board: ashbyBoard(body.config.board) }
                   : body.kind === 'workable'
                     ? { ...body.config, account: workableAccount(body.config.account) }
-                    : body.config;
+                    : body.kind === 'workday_site' // v392 WDLIST (W-e)
+                      ? { ...workdaySite!, ...(body.config.companyName ? { companyName: body.config.companyName } : {}) }
+                      : body.config;
           // v37 FIX-37B (SP v37 FIXES-37 E2, E8): a board a source of which has terms that don't allow automated access is
           // not read by a Test either (nothing sent): the words Run now gives.
           const board = body.kind === 'ft_lake' ? null : boardNameOf(body.kind, config);

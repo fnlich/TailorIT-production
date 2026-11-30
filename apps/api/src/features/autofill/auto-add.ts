@@ -111,7 +111,7 @@ export function reportableLinkOf(address: string): ReportableLink | null {
   const addable = postingOfLink(readPage(url), url);
   if (addable) {
     const kind = ADDABLE_KINDS.get(addable.kind);
-    return kind && !neverReadKind(kind) && reported(kind) ? { kind, url, botRead: false } : null;
+    return kind && !neverReadKind(kind) && reported(kind) ? { kind, url: boardLinkOfReport(kind, url), botRead: false } : null; // v392 EMBED (E5-c)
   }
   const read = readBoardLink(url);
   if (!read || !readsPostingLinks(read.kind) || !reported(read.kind)) return null;
@@ -119,6 +119,21 @@ export function reportableLinkOf(address: string): ReportableLink | null {
   if (!board?.posting?.refOfLink?.(read)) return null;
   return { kind: read.kind, url, botRead: Boolean(board.readKind) };
 }
+
+// v392 EMBED (SP v392 PLAN E5-c; the owner: the server "will recognize this job real embedded greenhouse or embedded
+// ashby link (not career page link)"): the extension reports an embedded board's posting by the board's own address of
+// it (the frame's: Greenhouse's embed form, for + token; its job page; Ashby's posting or its application, ?embed=js
+// dropped), never the company's page that shows it (a company's page is no platform's host: refused above). Each is
+// queued as the board's link of the posting: Greenhouse's job page or embed form as its clean link (canonicalJobUrl:
+// for + token alone), Ashby's posting (…/<board>/<id>, its application's /application dropped), so the read stores the
+// job with the board's link as its Apply link (a Greenhouse board on the company's site: its embed form, G6) and the
+// company's page, when the board names one, as a key only.
+const ASHBY_APPLICATION = /^(https:\/\/jobs\.ashbyhq\.com\/[^/?#]+\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/application\/?$/i;
+/** The board's link of a reported posting (see above): Ashby's application as its posting; any other as it is. */
+export function boardLinkOfReport(kind: BoardSourceKind, url: string): string {
+  return kind === 'ashby' ? url.replace(ASHBY_APPLICATION, '$1') : url;
+}
+// end v392 EMBED
 
 /** Whether the extension may report a link (reportableLinkOf). */
 export function reportableLink(address: string): boolean {

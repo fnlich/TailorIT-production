@@ -47,7 +47,7 @@ export const WORKDAY_BOARD = defineBoard({
   // Its postings are read on each tenant's own hosts, one at a time: no one host.
   hostOf: () => null,
   lane: WORKDAY_LANE,
-  obeysRobots: true, // v391 ROBOTS (SP v391 PLAN R-a): Workday's hosts keep obeying robots.txt
+  // v392 ROBOTS2 (SP v392 PLAN R-b): no `obeysRobots`: Workday's hosts are read without robots.txt (isPlatformHost).
   detail: (config) => `Tenant ${configWords(config, 'tenant')}`,
   examples: [
     {

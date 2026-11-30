@@ -178,6 +178,12 @@ export const AdminSourceRowSchema = z.object({
    * (or absent: a server before v3.9.1) when it learnt nothing.
    */
   learnt: z.string().max(400).nullable().optional(),
+  /**
+   * v392 FIX-T (SP v392 FIXES-392 DT3; REVIEW392-ux M1): a Workday career site's list total when its list names 2,000
+   * jobs or more (its learnt config.listTotal): the row's "Lists 2,000 of N" warning. Null (or absent: a server before
+   * v3.9.2) for any other source.
+   */
+  listTotal: z.number().int().nonnegative().nullable().optional(),
 });
 export type AdminSourceRow = z.infer<typeof AdminSourceRowSchema>;
 

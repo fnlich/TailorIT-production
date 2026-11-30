@@ -257,15 +257,7 @@ export const eightfoldAdapter = defineAdapter({
   label: 'Eightfold careers site',
   access: 'api',
   hosts: ['*.eightfold.ai'],
-  // The careers page (its domain), the job search (Eightfold's API: no robots.txt asked), a posting's page.
-  robotsPaths(source) {
-    try {
-      eightfoldCompanyOf(source.config);
-      return ['/careers', '/api/pcsx/search', '/careers/job/0'];
-    } catch {
-      return [];
-    }
-  },
+  // v392 ROBOTS2 (SP v392 PLAN R-c): no robotsPaths: a job platform's host, so its sources have no robots.txt verdict.
   async fetch(source, ctx) {
     assertNewReadAllowed(ctx.deps, NEW_READ);
     const company = eightfoldCompanyOf(source.config);
