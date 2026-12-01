@@ -135,12 +135,21 @@ function laneSpecOf(lane: RegisteredBoardLane): LaneSpec {
   };
 }
 
-/** v37 FIX-LANE: the lanes (v38 FRAME: the board registry's). Read at each use, never copied at load. */
-const LANES: LaneSpec[] = BOARD_LANES.map(laneSpecOf);
+/** Every lane the board registry declares (their words, discovery's hourly caps). */
+const ALL_LANES: LaneSpec[] = BOARD_LANES.map(laneSpecOf);
+
+/**
+ * v37 FIX-LANE: the lanes requests take their turns on (v38 FRAME: the board registry's). Read at each use, never copied
+ * at load. v393 WDFREE (the owner, 2026-12-01: "you can remove workday limit"): never Workday's. A Workday host is paced
+ * as any other host is (its own turns, INGEST_HOST_MIN_INTERVAL_MS, one request in flight per host), so Workday sites are
+ * read side by side like other platforms' boards: no one-request-at-a-time lane, no WORKDAY_MIN_INTERVAL_MS, no
+ * lane-wide 429 pause or breaker, no one-Workday-source-at-a-time, no single Workday pass in the link queue.
+ */
+const LANES: LaneSpec[] = ALL_LANES.filter((lane) => lane.key !== 'workday.lane');
 
 /** A registered lane by its key (one every Workday, BambooHR or iCIMS descriptor declares). */
 const registered = (key: string): LaneSpec => {
-  const lane = LANES.find((known) => known.key === key);
+  const lane = ALL_LANES.find((known) => known.key === key);
   if (!lane) throw new Error(`The board registry declares no lane ${key}.`);
   return lane;
 };
@@ -205,7 +214,7 @@ export function laneOfHost(host: string): LaneSpec | null {
 
 /** v37 FIX-LANE: the lane whose crawl_hosts row is `key`, or null (a host's own row). */
 export function laneByKey(key: string): LaneSpec | null {
-  return LANES.find((lane) => lane.key === key) ?? null;
+  return ALL_LANES.find((lane) => lane.key === key) ?? null; // v393 WDFREE: an old Workday lane row keeps its words
 }
 
 /** v37 FIX-LANE: whether a host's requests take a lane's turns (any registered lane). */

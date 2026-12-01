@@ -1,9 +1,11 @@
+import { isWorkdayHost } from '@tailorit/shared/sourcing'; // v393 WDCURL
 import { assertOutboundAllowed, assertRedirectAllowed, crossOriginHeaders, MAX_REDIRECTS, OutboundRefusedError } from '../../core/http/outbound';
 import { assertPostAllowed } from '../../core/http/post-endpoints'; // v392 WDLIST (SP v392 PLAN W-b)
 import { isAddressRefused } from '../../core/http/reader/address'; // v39 FIX-P (beh-L2)
 import type { SiteAnswer, SiteTransport } from '../../core/http/reader/transport'; // v39 FIX-P (beh-L2)
 import { isRobotsExempt } from '../../core/http/robots-exemptions';
 import { neverReadPlatformOfHost } from './career/platforms'; // v38 FIX-C (D3)
+import { curlFetch, fetchReplaced } from './curl-transport'; // v393 WDCURL
 
 /**
  * v38 FIX-C (SP v38 FIXES-38 D3; REVIEW38-beh H2): a host TailorIT never reads (SAP SuccessFactors, Phenom, JobDiva:
@@ -502,6 +504,9 @@ export function createIngestHttp(options: IngestHttpOptions): IngestHttp {
   const maxRetryAfter = options.maxRetryAfterMs ?? 120_000;
   const maxTurnWait = options.maxTurnWaitMs ?? MAX_TURN_WAIT_MS;
   const doFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
+  // v393 WDCURL (the owner's call): Workday's reads go out through curl (curl-transport.ts: Workday answers Node's fetch
+  // with a bot check); never in place of a test's fetch (one passed in, or one a loader put in place of Node's).
+  const workdayFetch = options.fetch || fetchReplaced() ? doFetch : curlFetch(options.timeoutMs);
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? sleepFor;
   const gate = options.gate ?? createMemoryHostGate({ now, sleep });
@@ -566,9 +571,10 @@ export function createIngestHttp(options: IngestHttpOptions): IngestHttp {
     const origin = new URL(url).origin;
     let current = url;
     let hopInit: RequestInit = { ...init, redirect: 'manual' };
-    const send = rules.send ?? doFetch; // v39 FIX-P (beh-L2)
+    // v39 FIX-P (beh-L2): an address-checked read's own way out. v393 WDCURL: each hop to a Workday host through curl.
+    const sendTo = (address: string) => rules.send ?? (isWorkdayHost(new URL(address).hostname) ? workdayFetch : doFetch);
     for (let count = 0; ; count += 1) {
-      const response = await send(current, hopInit);
+      const response = await sendTo(current)(current, hopInit);
       const location = response.status >= 300 && response.status < 400 ? response.headers.get('Location') : null;
       if (!location || rules.follow === false) return response; // v38 ATS-C: followRedirects false answers it as it is
       await response.body?.cancel().catch(() => undefined);
