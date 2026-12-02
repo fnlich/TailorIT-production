@@ -29,9 +29,10 @@ import {
 import { letterDocument } from './document';
 import { extractUploadHtml, titleFromFileName, uploadKind } from './extract';
 import { letterDocx, letterPdf } from './export';
+import { letterFileStem } from './file-name';
 import { fontFaceCss, bundledFamilyNames, readFontFile } from './fonts';
 import { generationInFlight, requireEvidence, startGeneration, type GenerateTaskInput } from './generate';
-import { downloadName, DOCX_MIME, explainLetterIssue, parseBody, sendFile, uploadFile } from './http';
+import { DOCX_MIME, explainLetterIssue, parseBody, sendFile, uploadFile } from './http';
 import { saveFromVersion } from './precondition'; // v33 SHARE-3
 import { createLetterRepository, toDetail, type LetterRow } from './repository';
 import { sanitizeLetterHtml } from './sanitize';
@@ -240,11 +241,13 @@ export function createCoverLettersRouter(deps: AppDeps): Router {
     asyncHandler(async (req, res) => {
       const row = await letters.require(req.params.id!, userOf(req).id);
       const { format } = parseInput(CoverLetterExportQuerySchema, req.query, 'export');
-      const printable = { title: row.title, contentHtml: row.content_html, fontFamily: row.font_family };
+      // v394 PDFTITLE: the file, and the title printed inside it, are "First_Last_Cover_Letter", not the letter's title.
+      const stem = await letterFileStem(deps, userOf(req).id, row.resume_id);
+      const printable = { title: stem, contentHtml: row.content_html, fontFamily: row.font_family };
       if (format === 'docx') {
-        sendFile(res, await letterDocx(printable), downloadName(row.title, 'docx', 'Cover Letter'), DOCX_MIME);
+        sendFile(res, await letterDocx(printable), `${stem}.docx`, DOCX_MIME);
       } else {
-        sendFile(res, await letterPdf(deps, printable), downloadName(row.title, 'pdf', 'Cover Letter'), 'application/pdf');
+        sendFile(res, await letterPdf(deps, printable), `${stem}.pdf`, 'application/pdf');
       }
     }),
   );

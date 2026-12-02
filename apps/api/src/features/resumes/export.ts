@@ -1,5 +1,6 @@
 import HTMLtoDOCX from '@turbodocx/html-to-docx';
 import {
+  downloadStemOf,
   resumeDownloadFileName,
   resumeExportFile,
   resumeExportFileName,
@@ -195,18 +196,21 @@ export async function exportBuiltResume(
   if (format === 'docx') {
     const outline = resumeOutline(document);
     const accent = docxAccent(layoutResume(document, 'static').view.design); // v392 FIX-PERF (DP4)
+    // v394 PDFTITLE: the file's title is its file name's stem, never the resume's label ("<Company> - <Job title>").
+    const fileName = resumeDownloadFileName(document, 'docx', options.name);
     return {
-      buffer: await docxBuffer(outlineDocxHtml(outline, accent), resume.label),
+      buffer: await docxBuffer(outlineDocxHtml(outline, accent), downloadStemOf(fileName)),
       mime: MIME_BY_KIND.docx,
-      fileName: resumeDownloadFileName(document, 'docx', options.name),
+      fileName,
     };
   }
   const started = performance.now();
-  const buffer = await printEditorResume(deps, userId, document, resume.label);
+  const fileName = resumeDownloadFileName(document, 'pdf', options.name);
+  const buffer = await printEditorResume(deps, userId, document, downloadStemOf(fileName)); // v394 PDFTITLE
   return {
     buffer,
     mime: MIME_BY_KIND.pdf,
-    fileName: resumeDownloadFileName(document, 'pdf', options.name),
+    fileName,
     printMs: Math.round(performance.now() - started),
   };
 }

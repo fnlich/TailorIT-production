@@ -20,6 +20,7 @@ import {
   visibleTemplate,
 } from '../cover-letters/context';
 import { letterPdf } from '../cover-letters/export';
+import { letterFileStem } from '../cover-letters/file-name';
 import {
   generationInFlight,
   requireEvidence,
@@ -28,7 +29,6 @@ import {
   unfilledVariables,
   type GenerateTaskInput,
 } from '../cover-letters/generate';
-import { downloadName } from '../cover-letters/http';
 import { createLetterRepository, type LetterRow } from '../cover-letters/repository';
 import { untrustedLines, untrustedText } from './ai/untrusted';
 import { currentJobId } from './lookup';
@@ -337,13 +337,15 @@ export async function coverLetterFileOf(deps: AppDeps, userId: string, id: strin
   if (state === 'generating') throw refuse(deps, 'conflict', 'MSG_AUTOFILL_LETTER_BEING_WRITTEN');
   if (state === 'failed') throw conflict(NOT_FINISHED);
   const started = performance.now();
-  const buffer = await letterPdf(deps, { title: row.title, contentHtml: row.content_html, fontFamily: row.font_family });
+  // v394 PDFTITLE: the file, and the title printed inside it, are "First_Last_Cover_Letter", as Download names it.
+  const stem = await letterFileStem(deps, userId, row.resume_id);
+  const buffer = await letterPdf(deps, { title: stem, contentHtml: row.content_html, fontFamily: row.font_family });
   const printMs = Math.round(performance.now() - started);
   // v30 ST3: the refusal is the constant MSG_AUTOFILL_LETTER_TOO_LARGE.
   if (buffer.length > AUTOFILL_COVER_LETTER_MAX_BYTES) {
     throw refuse(deps, 'file_too_large', 'MSG_AUTOFILL_LETTER_TOO_LARGE', { max_mb: AUTOFILL_COVER_LETTER_MAX_BYTES / MB });
   }
-  return { buffer, kind: 'pdf', fileName: downloadName(row.title, 'pdf', 'Cover Letter'), printMs };
+  return { buffer, kind: 'pdf', fileName: `${stem}.pdf`, printMs };
 }
 
 /** A paragraph's or a block's end in a letter's HTML: a blank line follows it in the plain text. */
